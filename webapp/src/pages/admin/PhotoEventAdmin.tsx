@@ -35,6 +35,12 @@ export default function PhotoEventAdmin() {
   const [photoPrice, setPhotoPrice] = useState('80')
   const [photoName, setPhotoName] = useState('正片拍摄')
   const [savingPrice, setSavingPrice] = useState(false)
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof backendTrack2.overview>> | null>(null)
+
+  const loadStats = useCallback(() => {
+    backendTrack2.overview().then(setStats).catch(() => setStats(null))
+  }, [])
+  useEffect(() => { loadStats() }, [loadStats])
 
   useEffect(() => {
     backendConfig.admin()
@@ -195,6 +201,34 @@ export default function PhotoEventAdmin() {
 
   return (
     <div>
+      {/* 正片/场照独立收入：不进影棚日结，单独核算 */}
+      <div className="card card-pad mb16">
+        <div className="row-between mb12">
+          <div className="h3 row" style={{ gap: 8 }}>
+            <Camera size={16} /> 正片 / 场照收入
+            <span className="tag">独立核算 · 不进影棚日结</span>
+          </div>
+          <Button size="xs" variant="ghost" onClick={loadStats}>刷新</Button>
+        </div>
+        <div className="grid-4">
+          {[
+            { k: '今日收入', v: `¥${((stats?.todayIncomeCents ?? 0) / 100).toFixed(0)}`, c: '#E0B060' },
+            { k: '本月收入', v: `¥${((stats?.monthIncomeCents ?? 0) / 100).toFixed(0)}`, c: '#3FCF8E' },
+            { k: '累计收入', v: `¥${((stats?.totalIncomeCents ?? 0) / 100).toFixed(0)}`, c: '#5B9BFF' },
+            { k: '待处理订单', v: `${stats?.pending ?? 0} 单`, c: '#FF6B5B' },
+          ].map((x) => (
+            <div className="stat" key={x.k}>
+              <div className="k">{x.k}</div>
+              <div className="v" style={{ color: x.c }}>{x.v}</div>
+            </div>
+          ))}
+        </div>
+        <div className="muted fs12 mt12">
+          今日下单 {stats?.todayOrders ?? 0} 单 · 正片累计 {stats?.photoOrders ?? 0} 单 · 场照累计 {stats?.eventOrders ?? 0} 单
+          · 这部分钱只在本页统计，不会出现在「日结对账」和「数据看板」的营业额/现金里
+        </div>
+      </div>
+
       <div className="tabs">
         <button className={tab === 'photo' ? 'on' : ''} onClick={() => setTab('photo')}>正片预约管理</button>
         <button className={tab === 'event' ? 'on' : ''} onClick={() => setTab('event')}>场照预约管理</button>

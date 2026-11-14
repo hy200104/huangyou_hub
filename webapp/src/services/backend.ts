@@ -485,7 +485,8 @@ export const backendTrack2 = {
 
   overview: () => call<{
     photoOrders: number; eventOrders: number; pending: number
-    todayOrders: number; monthIncomeCents: number; ledger: string
+    todayOrders: number; todayIncomeCents: number
+    monthIncomeCents: number; totalIncomeCents: number; ledger: string
   }>('/api/v1/track2/overview'),
 }
 

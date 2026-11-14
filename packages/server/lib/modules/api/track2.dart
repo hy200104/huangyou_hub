@@ -390,18 +390,24 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
             count('event_order', "store_id=? AND status='pending'", [storeId]);
         final todayCount = count('photo_order', 'store_id=? AND substr(created_at,1,10)=?', [storeId, today]) +
             count('event_order', 'store_id=? AND substr(created_at,1,10)=?', [storeId, today]);
-        final monthIncome = _i(db.select(
-          "SELECT COALESCE(SUM(amount_cents),0) AS s FROM track2_payment "
-          "WHERE store_id=? AND status='paid' AND substr(created_at,1,10) LIKE ?",
-          [storeId, '$month%'],
-        ).first['s']);
+        int income(String like) => _i(db.select(
+              "SELECT COALESCE(SUM(amount_cents),0) AS s FROM track2_payment "
+              "WHERE store_id=? AND status='paid' AND substr(created_at,1,10) LIKE ?",
+              [storeId, like],
+            ).first['s']);
+
+        final todayIncome = income(today);
+        final monthIncome = income('$month%');
+        final totalIncome = income('%');
 
         return _ok({
           'photoOrders': photoTotal,
           'eventOrders': eventTotal,
           'pending': pending,
           'todayOrders': todayCount,
+          'todayIncomeCents': todayIncome,
           'monthIncomeCents': monthIncome,
+          'totalIncomeCents': totalIncome,
           'ledger': 'track2_payment', // 独立账本，不进影棚日结
         });
       }));
