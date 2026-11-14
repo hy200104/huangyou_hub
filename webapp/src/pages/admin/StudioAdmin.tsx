@@ -774,7 +774,7 @@ export default function StudioAdmin() {
             <Field label="影棚名称" required>
               <Input value={bEditing.name} onChange={(v) => setBEditing({ ...bEditing, name: v })} />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="可容纳人数" required>
                 <Input type="number" value={String(bEditing.capacity)}
                   onChange={(v) => setBEditing({ ...bEditing, capacity: Number(v) || 0 })} />

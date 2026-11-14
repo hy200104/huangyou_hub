@@ -134,6 +134,7 @@ export default function MemberBackend() {
             {order.qrWechat && (
               <div className="center">
                 <img src={order.qrWechat} alt="微信收款码"
+                  className="qr-img"
                   style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 12, background: '#fff', padding: 8 }} />
                 <div className="muted fs12 mt8">微信</div>
               </div>
@@ -141,6 +142,7 @@ export default function MemberBackend() {
             {order.qrAlipay && (
               <div className="center">
                 <img src={order.qrAlipay} alt="支付宝收款码"
+                  className="qr-img"
                   style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 12, background: '#fff', padding: 8 }} />
                 <div className="muted fs12 mt8">支付宝</div>
               </div>

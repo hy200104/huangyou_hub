@@ -35,7 +35,9 @@ export default function UserLayout() {
           title="联系客服"
           style={{ marginRight: 8, whiteSpace: 'nowrap' }}
         >
-          <MessageCircle size={14} /> 客服 QQ 3844659171
+          <MessageCircle size={14} />
+          <span className="hide-sm">客服 QQ 3844659171</span>
+          <span className="show-sm">客服</span>
         </a>
         <Link to="/member" className="balance-pill" title="查询会员登录">
           <Wallet size={14} />

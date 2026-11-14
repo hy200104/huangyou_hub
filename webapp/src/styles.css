@@ -377,3 +377,101 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 .login-card{width:100%;max-width:390px;padding:34px 30px;border-radius:20px;
   background:rgba(26,29,36,.86);backdrop-filter:blur(16px);
   border:1px solid var(--line-strong);box-shadow:var(--shadow)}
+
+/* ============================================================
+   移动端适配（<=768px 手机 / <=1024px 平板）
+   目标：竖屏单手可用、点击区域 >=42px、不出现横向滚动
+   ============================================================ */
+
+/* 通用两列表单栅格；桌面两列，手机一列 */
+.form-2col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.layout-main-side{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.layout-row-3{display:grid;grid-template-columns:220px minmax(0,1fr) auto;align-items:stretch}
+
+@media (max-width:900px){
+  .layout-main-side{grid-template-columns:1fr}
+  .layout-row-3{grid-template-columns:1fr}
+}
+
+@media (max-width:768px){
+  html{-webkit-text-size-adjust:100%}
+  body{overflow-x:hidden}
+
+  /* ---------- 顶栏：两行布局，导航可横向滑动 ---------- */
+  .topbar{
+    height:auto;min-height:56px;padding:8px 12px;gap:6px;
+    flex-wrap:wrap;align-items:center;
+  }
+  .topbar .brand{font-size:15px}
+  .topnav{
+    order:3;width:100%;flex:0 0 100%;overflow-x:auto;gap:4px;
+    padding-bottom:2px;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .topnav::-webkit-scrollbar{display:none}
+  .topnav a{padding:8px 12px;font-size:13px;flex:none}
+  /* 顶栏右侧按钮：只留图标 + 极短文字 */
+  .topbar .btn-sm,.topbar .balance-pill{padding:8px 10px;font-size:12px;white-space:nowrap}
+  .hide-sm{display:none!important}
+
+  /* ---------- 页面容器 ---------- */
+  .page{padding:20px 14px 60px}
+  .h1{font-size:21px}
+  .h2{font-size:16px}
+  .card-pad,.card-body{padding:16px 14px}
+  .card-head{padding:14px}
+
+  /* ---------- 表单：全部单列，点击区放大 ---------- */
+  .form-2col{grid-template-columns:1fr}
+  .input,.select,textarea.input{min-height:44px;font-size:16px} /* 16px 防 iOS 自动放大 */
+  .btn{min-height:44px}
+  .btn-sm{min-height:38px}
+  .btn-xs{min-height:34px;padding:6px 10px}
+
+  /* ---------- 筛选栏竖排 ---------- */
+  .filters{flex-direction:column;align-items:stretch;gap:10px}
+  .filters .f{width:100%;min-width:0}
+
+  /* ---------- 弹窗：贴边全宽，底部按钮堆叠 ---------- */
+  .mask{padding:10px;align-items:flex-end}
+  .modal{max-width:none;max-height:92vh;border-radius:16px 16px 0 0}
+  .modal-head,.modal-body,.modal-foot{padding:14px}
+  .modal-foot{flex-direction:column-reverse;gap:8px}
+  .modal-foot .btn{width:100%}
+
+  /* ---------- 表格卡片模式：数值靠右、操作按钮整行 ---------- */
+  .tbl td.num{justify-content:space-between;text-align:right}
+  .tbl .actions{width:100%;justify-content:flex-end;gap:8px}
+  .tbl .actions .btn{flex:1 1 auto}
+
+  /* ---------- 时段：两列，便于拇指点击 ---------- */
+  .slots{grid-template-columns:repeat(2,1fr);gap:8px}
+  .slot{padding:14px 6px;font-size:14px}
+
+  /* ---------- 卡片网格 ---------- */
+  .grid-3,.grid-4{grid-template-columns:1fr;gap:12px}
+  .cover{height:150px}
+
+  /* ---------- 收款码图片：手机上别超宽 ---------- */
+  .qr-img{width:min(200px,58vw)!important;height:auto!important;aspect-ratio:1}
+
+  /* ---------- 图表高度收一点 ---------- */
+  .chart{height:150px;gap:6px}
+
+  /* ---------- 页面底部浮动操作（预约提交按钮）---------- */
+  .sticky-submit{position:sticky;bottom:10px;z-index:5}
+
+  /* ---------- 后台：顶栏紧凑、内容留白收窄 ---------- */
+  .admin-top{height:auto;min-height:54px;padding:8px 12px;gap:10px;flex-wrap:wrap}
+  .admin-top .h2,.admin-top .h3{font-size:15px;margin:0}
+  .admin-body{padding:14px;overflow-x:hidden}
+  .sidebar{width:78vw;max-width:280px}
+}
+
+@media (max-width:420px){
+  .page{padding:16px 12px 56px}
+  .h1{font-size:19px}
+  .topnav a{padding:7px 10px;font-size:12.5px}
+}
+.show-sm{display:none}
+@media (max-width:768px){.show-sm{display:inline}}

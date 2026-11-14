@@ -114,7 +114,7 @@ export default function EventPage() {
     return (
       <div className="page">
         <button className="btn btn-ghost btn-sm mb16" onClick={() => setActive(null)}>← 返回展会列表</button>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 340px', gap: 20, alignItems: 'start' }}>
+        <div className="layout-main-side">
           <div className="card card-pad">
             <div className="h3">选择拍摄时段</div>
             <div className="col" style={{ gap: 8, marginBottom: 18 }}>
@@ -137,7 +137,7 @@ export default function EventPage() {
             </div>
 
             <div className="h3">填写预约信息</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="CN" required error={errors.cosName}>
                 <Input value={form.cosName} error={!!errors.cosName}
                   onChange={(v) => setForm({ ...form, cosName: v })} placeholder="你的 CN" />
@@ -212,7 +212,7 @@ export default function EventPage() {
             const full = totalLeft === 0
             return (
               <div key={ev.id} className="card hoverable" style={{ overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0,1fr) auto', alignItems: 'stretch' }}>
+                <div className="layout-row-3">
                   <div style={{ background: `linear-gradient(150deg,${ev.coverFrom},${ev.coverTo})`, minHeight: 140 }} />
                   <div className="card-body">
                     <div className="row" style={{ gap: 10, marginBottom: 6 }}>

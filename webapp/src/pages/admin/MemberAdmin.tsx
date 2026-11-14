@@ -304,7 +304,7 @@ export default function MemberAdmin() {
             <Field label="套餐名称" required>
               <Input value={planEdit.name} onChange={(v) => setPlanEdit({ ...planEdit, name: v })} />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="充值金额（元）" required>
                 <Input type="number" value={String(planEdit.pay)}
                   onChange={(v) => setPlanEdit({ ...planEdit, pay: Number(v) || 0 })} />
@@ -489,7 +489,7 @@ export default function MemberAdmin() {
                 ]} />
             </Field>
             {!planId && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="form-2col" >
                 <Field label="充值金额（元）" required>
                   <Input type="number" value={customPay} onChange={setCustomPay} placeholder="如 1200" />
                 </Field>

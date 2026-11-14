@@ -107,7 +107,7 @@ export default function Dashboard() {
         </div>
       </Card>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      <div className="form-2col" >
         <Card>
           <div className="card-head">
             <div className="h3 mb0">最新预约</div>

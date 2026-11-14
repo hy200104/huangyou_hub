@@ -140,7 +140,7 @@ export default function PromotionAdmin() {
             <Field label="详细说明" hint="可选，展示在标题下方">
               <Input value={edit.detail ?? ''} onChange={(v) => setEdit({ ...edit, detail: v })} />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="角标" hint="如「限时」「新客」，留空不显示">
                 <Input value={edit.badge ?? ''} onChange={(v) => setEdit({ ...edit, badge: v })} />
               </Field>
@@ -149,7 +149,7 @@ export default function PromotionAdmin() {
                   onChange={(v) => setEdit({ ...edit, sortNo: Number(v) || 0 })} />
               </Field>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="按钮文字" hint="留空则不显示按钮">
                 <Input value={edit.ctaLabel ?? ''} onChange={(v) => setEdit({ ...edit, ctaLabel: v })} />
               </Field>

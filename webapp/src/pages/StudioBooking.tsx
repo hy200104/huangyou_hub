@@ -213,7 +213,7 @@ export default function StudioBookingPage() {
         <ArrowLeft size={14} /> 返回
       </button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 340px', gap: 20, alignItems: 'start' }}>
+      <div className="layout-main-side">
         <div>
           <div className="card" style={{ overflow: 'hidden', marginBottom: 16 }}>
             <div className="cover" style={{ height: 150, background: `linear-gradient(135deg, ${studio.coverFrom}, ${studio.coverTo})` }}>
@@ -278,7 +278,7 @@ export default function StudioBookingPage() {
           {/* 表单 */}
           <div className="card card-pad">
             <div className="h3">填写预约信息</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="CN" required error={errors.contactName} hint="你的称呼 / 圈名">
                 <Input value={form.contactName} error={!!errors.contactName}
                   onChange={(v) => setForm({ ...form, contactName: v })} placeholder="怎么称呼你" />

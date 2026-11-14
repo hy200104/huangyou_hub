@@ -211,7 +211,7 @@ export default function PhotoEventAdmin() {
               </div>
             </div>
             <p className="sub mb12">正片预约页显示的价格取这里的值，改完立刻生效。</p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="正片价格（元）" required>
                 <Input type="number" value={photoPrice} onChange={setPhotoPrice} placeholder="800" />
               </Field>
@@ -501,7 +501,7 @@ export default function PhotoEventAdmin() {
             <Field label="展会名称" required>
               <Input value={evEdit.name ?? ''} onChange={(v) => setEvEdit({ ...evEdit, name: v })} placeholder="如 江城次元祭 2026" />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="开始日期" required>
                 <input
                   className="input"
@@ -526,7 +526,7 @@ export default function PhotoEventAdmin() {
                 onChange={(v) => setEvEdit({ ...evEdit, pricePerShotCents: Math.round((Number(v) || 0) * 100) })}
               />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="城市">
                 <Input value={evEdit.city ?? ''} onChange={(v) => setEvEdit({ ...evEdit, city: v })} />
               </Field>

@@ -263,7 +263,7 @@ export default function Settings() {
       >
         {staffEdit && (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-2col" >
               <Field label="名称" required>
                 <Input value={staffEdit.name} onChange={(v) => setStaffEdit({ ...staffEdit, name: v })} placeholder="如 小王" />
               </Field>

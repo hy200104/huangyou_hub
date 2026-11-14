@@ -129,7 +129,7 @@ export default function Portrait() {
 
       <div className="card card-pad mt16">
         <div className="h3">拍摄需求</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div className="form-2col" >
           <Field label="拍摄主题" required error={errors.theme}>
             <Input value={form.theme} error={!!errors.theme}
               onChange={(v) => setForm({ ...form, theme: v })} placeholder="如：秋日胶片 / 国风" />
@@ -161,7 +161,7 @@ export default function Portrait() {
 
       <div className="card card-pad mt16">
         <div className="h3">联系方式</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div className="form-2col" >
           <Field label="联系人" required error={errors.contactName}>
             <Input value={form.contactName} error={!!errors.contactName}
               onChange={(v) => setForm({ ...form, contactName: v })} placeholder="怎么称呼你" />
