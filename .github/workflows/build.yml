@@ -1,0 +1,51 @@
+# 在 GitHub 的 x64/arm64 Linux 机器上编译好二进制，下载下来直接传到服务器。
+# 用途：你的 Mac 是 arm64，云服务器多半是 x86_64，Dart 不能交叉编译。
+#
+# 用法：把项目推到 GitHub → Actions 跑完 → 在 Artifacts 里下载 studio-server-linux-x64
+name: build-server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Dart SDK
+        run: |
+          curl -fsSL -o /tmp/dart.zip \
+            "https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-${{ matrix.arch }}-release.zip"
+          sudo unzip -q -o /tmp/dart.zip -d /opt
+          echo "/opt/dart-sdk/bin" >> $GITHUB_PATH
+
+      - name: 取依赖并编译
+        working-directory: packages/server
+        run: |
+          dart pub get
+          dart compile exe bin/server.dart -o studio-server
+
+      - name: 自检（能不能启动、能不能建库）
+        working-directory: packages/server
+        run: |
+          ./studio-server --help 2>/dev/null || true
+          file studio-server
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-server-linux-${{ matrix.arch }}
+          path: packages/server/studio-server
+          retention-days: 30

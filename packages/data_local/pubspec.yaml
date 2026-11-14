@@ -1,0 +1,15 @@
+name: studio_data_local
+description: 影棚预约营业登记 · 本地 SQLite 实现（直接复用 docs/schema.sql）
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  studio_domain:
+    path: ../domain
+  sqlite3: ^2.4.0
+
+dev_dependencies:
+  test: ^1.24.0

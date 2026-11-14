@@ -1,0 +1,24 @@
+# /etc/caddy/Caddyfile
+# Caddy 自动申请并续期 Let's Encrypt 证书，把 443 转发到本机的 Dart 服务
+studio.example.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:8080
+
+    # 登录接口简单限速，防暴力破解
+    @login path /login
+    rate_limit @login {
+        zone login {
+            key {remote_host}
+            events 10
+            window 1m
+        }
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "same-origin"
+        -Server
+    }
+}

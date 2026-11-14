@@ -1,0 +1,295 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { backendConfig, backendStaff, backendUploads } from '../../services/backend'
+import { Button, Empty, Field, Input, Tag } from '../../components/ui'
+import { Modal } from '../../components/Modal'
+import { useToast } from '../../components/Toast'
+
+export default function Settings() {
+  const toast = useToast()
+  const [siteKey, setSiteKey] = useState('')
+  const [secret, setSecret] = useState('')
+  const [secretSet, setSecretSet] = useState(false)
+
+  // 收款码
+  const [qrWechat, setQrWechat] = useState<string | null>(null)
+  const [qrAlipay, setQrAlipay] = useState<string | null>(null)
+  const [payNotice, setPayNotice] = useState('')
+  const [uploadingQr, setUploadingQr] = useState('')
+
+  // 后台账号（白名单）
+  const [staff, setStaff] = useState<{
+    whitelistEnabled: boolean
+    items: { id: string; name: string; loginName: string; role: string; status: string; createdAt: string }[]
+  } | null>(null)
+  const [staffEdit, setStaffEdit] = useState<{
+    id?: string; name: string; loginName: string; password: string; role: string
+  } | null>(null)
+
+  const loadStaff = useCallback(() => {
+    backendStaff.all().then(setStaff).catch(() => setStaff(null))
+  }, [])
+  useEffect(() => { loadStaff() }, [loadStaff])
+
+
+
+
+
+  useEffect(() => {
+    backendConfig.admin()
+      .then((c) => {
+        setSiteKey(c.turnstileSiteKey)
+        setSecretSet(c.turnstileSecretSet)
+        setQrWechat(c.payQrWechat)
+        setQrAlipay(c.payQrAlipay)
+        setPayNotice(c.payNotice ?? '')
+      })
+      .catch(() => {})
+  }, [])
+
+  return (
+    <div className="col" style={{ gap: 16, maxWidth: 860 }}>
+      {/* ---------- 后台账号（白名单） ---------- */}
+      <div className="card card-pad">
+        <div className="row-between mb12">
+          <div className="h3 row" style={{ gap: 8 }}>
+            <Users size={16} /> 后台账号（白名单）
+            <Tag tone={staff?.whitelistEnabled ? 'ok' : 'default'}>
+              {staff?.whitelistEnabled ? `已启用 · ${staff.items.length} 个` : '未启用'}
+            </Tag>
+          </div>
+          <Button size="sm" onClick={() => setStaffEdit({ name: '', loginName: '', password: '', role: 'manager' })}>
+            <Plus size={14} /> 新增账号
+          </Button>
+        </div>
+        <p className="sub mb12">
+          一旦配了账号，登录后台就必须用「账号 + 密码」；没在名单里的账号进不来。
+        </p>
+        {!staff ? null : staff.items.length === 0 ? (
+          <Empty text="还没有后台账号，当前仍用老板密码登录" />
+        ) : (
+          <div className="table-wrap">
+            <table className="tbl">
+              <thead>
+                <tr><th>名称</th><th>登录账号</th><th>角色</th><th>状态</th><th>操作</th></tr>
+              </thead>
+              <tbody>
+                {staff.items.map((x) => (
+                  <tr key={x.id}>
+                    <td data-label="名称"><b>{x.name}</b></td>
+                    <td data-label="登录账号" className="code">{x.loginName}</td>
+                    <td data-label="角色">
+                      {x.role === 'owner' ? '老板' : x.role === 'manager' ? '店长' : '店员'}
+                    </td>
+                    <td data-label="状态">
+                      {x.status === 'active'
+                        ? <span className="tag tag-ok">可登录</span>
+                        : <span className="tag">已停用</span>}
+                    </td>
+                    <td data-label="操作">
+                      <div className="actions">
+                        <Button size="xs" variant="ghost" onClick={() => setStaffEdit({
+                          id: x.id, name: x.name, loginName: x.loginName, password: '', role: x.role,
+                        })}>编辑</Button>
+                        <Button size="xs" variant="ghost" onClick={async () => {
+                          try {
+                            await backendStaff.toggle(x.id)
+                            toast.push(x.status === 'active' ? '已停用' : '已启用')
+                            loadStaff()
+                          } catch (e) {
+                            toast.push((e as Error).message, 'err')
+                          }
+                        }}>{x.status === 'active' ? '停用' : '启用'}</Button>
+                        <Button size="xs" variant="danger" onClick={async () => {
+                          if (!confirm(`删除账号「${x.loginName}」？`)) return
+                          try {
+                            await backendStaff.remove(x.id)
+                            toast.push('已删除')
+                            loadStaff()
+                          } catch (e) {
+                            toast.push((e as Error).message, 'err')
+                          }
+                        }}>删除</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* ---------- 收款码 ---------- */}
+      <div className="card card-pad">
+        <div className="h3 row" style={{ gap: 8 }}>
+          <Wallet size={16} /> 收款码（真实收款）
+        </div>
+        <p className="sub mb16">
+          顾客在充值页下单后，会看到这里的收款码。付款后你核对到账，在「会员管理 → 待确认充值」点确认，
+          次数才会入账。
+        </p>
+        <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
+          {([['wechat', '微信收款码', qrWechat], ['alipay', '支付宝收款码', qrAlipay]] as const).map(
+            ([which, label, url]) => (
+              <div key={which} className="center">
+                <div style={{
+                  width: 150, height: 150, borderRadius: 12, overflow: 'hidden',
+                  background: 'rgba(255,255,255,.05)', display: 'flex',
+                  alignItems: 'center', justifyContent: 'center', marginBottom: 8,
+                }}>
+                  {url
+                    ? <img src={url} alt={label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    : <span className="muted fs12">未上传</span>}
+                </div>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploadingQr === which}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!f) return
+                    if (f.size > 3 * 1024 * 1024) { toast.push('图片不能超过 3MB', 'err'); return }
+                    const reader = new FileReader()
+                    reader.onload = async () => {
+                      setUploadingQr(which)
+                      try {
+                        const r = await backendUploads.qrcode(which, String(reader.result))
+                        if (which === 'wechat') setQrWechat(r.url); else setQrAlipay(r.url)
+                        toast.push(`${label}已上传`)
+                      } catch (err) {
+                        toast.push((err as Error).message, 'err')
+                      } finally {
+                        setUploadingQr('')
+                      }
+                    }
+                    reader.readAsDataURL(f)
+                  }}
+                  style={{ fontSize: 12, maxWidth: 150 }}
+                />
+                <div className="muted fs12">{label}</div>
+              </div>
+            ),
+          )}
+        </div>
+        <Field label="付款提示（选填）" hint="显示在收款码下方，如「付款后加微信 13800000000 告知」">
+          <Input value={payNotice} onChange={setPayNotice} placeholder="如：付款后请截图发给客服" />
+        </Field>
+        <Button size="sm" onClick={async () => {
+          try {
+            await backendConfig.save({ payNotice })
+            toast.push('已保存')
+          } catch (e) {
+            toast.push((e as Error).message, 'err')
+          }
+        }}>保存提示</Button>
+      </div>
+
+      <div className="card card-pad">
+        <div className="h3 row" style={{ gap: 8 }}>
+          <ShieldCheck size={16} /> 人机验证（Cloudflare Turnstile）
+          <Tag tone={secretSet ? 'ok' : 'default'}>{secretSet ? '已启用' : '未启用'}</Tag>
+        </div>
+        <p className="sub mb16">
+          启用后，顾客在会员充值页注册会员时必须通过人机验证，用来挡批量注册。
+          密钥在 Cloudflare 控制台 → Turnstile 创建站点后获得，免费。
+        </p>
+        <Field label="Site Key（公开，显示在前端）">
+          <Input value={siteKey} onChange={setSiteKey} placeholder="0x4AAAAAAA..." />
+        </Field>
+        <Field
+          label="Secret Key（私密，只存服务端）"
+          hint={secretSet ? '已配置；留空表示不修改' : '未配置时不会开启验证'}
+        >
+          <Input value={secret} onChange={setSecret} placeholder="0x4AAAAAAA..." type="password" />
+        </Field>
+        <div className="row" style={{ gap: 10 }}>
+          <Button size="sm" onClick={async () => {
+            try {
+              const r = await backendConfig.save({ turnstileSiteKey: siteKey, turnstileSecret: secret })
+              setSecretSet(r.turnstileSecretSet)
+              setSecret('')
+              toast.push(r.turnstileSecretSet ? '已启用人机验证' : '已保存')
+            } catch (e) {
+              toast.push((e as Error).message, 'err')
+            }
+          }}>保存</Button>
+          {secretSet && (
+            <Button size="sm" variant="danger" onClick={async () => {
+              if (!confirm('关闭人机验证？')) return
+              try {
+                await backendConfig.save({ disable: '1' })
+                setSecretSet(false)
+                toast.push('已关闭人机验证')
+              } catch (e) {
+                toast.push((e as Error).message, 'err')
+              }
+            }}>关闭验证</Button>
+          )}
+        </div>
+        <div className="note mt12">
+          未配置密钥时注册流程不受影响；配置后若校验服务不可达，会按「放行」处理，避免顾客充不了值。
+        </div>
+      </div>
+
+      <Modal
+        open={!!staffEdit}
+        title={staffEdit?.id ? '编辑后台账号' : '新增后台账号'}
+        onClose={() => setStaffEdit(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setStaffEdit(null)}>取消</Button>
+            <Button onClick={async () => {
+              if (!staffEdit) return
+              if (!staffEdit.name.trim()) { toast.push('请填写名称', 'err'); return }
+              if (!/^[A-Za-z0-9_.-]{3,24}$/.test(staffEdit.loginName.trim())) {
+                toast.push('账号只能用字母/数字/下划线，3–24 位', 'err'); return
+              }
+              if (!staffEdit.id && staffEdit.password.length < 6) {
+                toast.push('密码至少 6 位', 'err'); return
+              }
+              try {
+                await backendStaff.save(staffEdit)
+                toast.push('已保存')
+                setStaffEdit(null)
+                loadStaff()
+              } catch (e) {
+                toast.push((e as Error).message, 'err')
+              }
+            }}>保存</Button>
+          </>
+        }
+      >
+        {staffEdit && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <Field label="名称" required>
+                <Input value={staffEdit.name} onChange={(v) => setStaffEdit({ ...staffEdit, name: v })} placeholder="如 小王" />
+              </Field>
+              <Field label="登录账号" required hint="字母/数字/下划线，3–24 位">
+                <Input value={staffEdit.loginName} onChange={(v) => setStaffEdit({ ...staffEdit, loginName: v })} placeholder="如 wang" />
+              </Field>
+              <Field label="角色">
+                <select className="input" value={staffEdit.role}
+                  onChange={(e) => setStaffEdit({ ...staffEdit, role: e.target.value })}>
+                  <option value="owner">老板（可管理账号）</option>
+                  <option value="manager">店长</option>
+                  <option value="clerk">店员</option>
+                </select>
+              </Field>
+              <Field label={staffEdit.id ? '新密码' : '密码'} required={!staffEdit.id}
+                hint={staffEdit.id ? '留空表示不修改' : '至少 6 位'}>
+                <Input type="password" value={staffEdit.password}
+                  onChange={(v) => setStaffEdit({ ...staffEdit, password: v })} />
+              </Field>
+            </div>
+            <div className="note">
+              只有「老板」角色能管理后台账号。改密码或停用会立即踢掉该账号已登录的会话。
+            </div>
+          </>
+        )}
+      </Modal>
+    </div>
+  )
+}

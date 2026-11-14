@@ -1,0 +1,31 @@
+# Cloudflare 命名隧道配置
+# 放置到：/etc/cloudflared/config.yml（Linux）或 ~/.cloudflared/config.yml（macOS）
+#
+# 前置步骤（只需做一次）：
+#   1. 域名接入 Cloudflare（改 NS）
+#   2. cloudflared tunnel login
+#   3. cloudflared tunnel create studio
+#   4. 把上一步生成的 UUID.json 路径填到下面的 credentials-file
+#   5. cloudflared tunnel route dns studio studio.yourdomain.com
+#   6. sudo cloudflared service install
+#
+# 好处：店内电脑主动往外连，不需要公网 IP、不需要在路由器上开任何端口。
+
+tunnel: studio
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+
+# 隧道本身不监听任何本地端口
+no-autoupdate: true
+
+ingress:
+  # 应用本体
+  - hostname: studio.yourdomain.com
+    service: http://127.0.0.1:8080
+    originRequest:
+      connectTimeout: 10s
+      # 门店网络抖动时别把请求丢掉
+      noHappyEyeballs: false
+      httpHostHeader: studio.yourdomain.com
+
+  # 兜底规则，必须放最后
+  - service: http_status:404

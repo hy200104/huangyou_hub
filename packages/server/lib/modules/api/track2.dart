@@ -1,0 +1,397 @@
+import 'dart:convert';
+
+import 'package:shelf/shelf.dart';
+import 'package:shelf_router/shelf_router.dart';
+
+import '../../core/app_context.dart';
+import '../../core/http.dart';
+import '../../src/auth.dart';
+
+/// 轨道二：正片 / 场照
+///
+/// 与影棚模块**完全分离**：
+///   * 自己的客户信息（不挂会员，不共享次卡）
+///   * 自己的收款流水表 `track2_payment`（不进影棚的日结）
+///   * 自己的统计口径
+Response _ok(Object? data, {int status = 200}) => Response(
+      status,
+      body: jsonEncode({'ok': true, 'data': data}),
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+Response _fail(String code, String message, {int status = 400}) => Response(
+      status,
+      body: jsonEncode({'ok': false, 'error': {'code': code, 'message': message}}),
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+int _i(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
+String _s(Object? v) => v == null ? '' : '$v';
+String _now() => DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
+String _date() => DateTime.now().toIso8601String().substring(0, 10);
+
+void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
+  final db = ctx.db;
+  final store = sessions ?? SessionStore(db);
+  final storeId = ctx.storeId;
+
+  bool authed(Request r) => store.validate(tokenFromCookies(r.headers['cookie'])) != null;
+
+  Response guard(Request req, Response Function() body) =>
+      authed(req) ? body() : _fail('unauthorized', '未登录或会话已过期', status: 401);
+
+  String orderNo(String prefix) {
+    final d = DateTime.now();
+    final stamp = '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+    final seq = (DateTime.now().microsecondsSinceEpoch % 900 + 100).toString();
+    return '$prefix$stamp$seq';
+  }
+
+  String voucher() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final r = DateTime.now().microsecondsSinceEpoch;
+    return List.generate(5, (i) => alphabet[(r >> (i * 3)) % alphabet.length]).join();
+  }
+
+  void recordPayment(String kind, String orderId, int amountCents) {
+    db.execute(
+      'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
+      "VALUES (?,?,?,?,?,'mock','paid',?)",
+      ['pay${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId, amountCents, _now()],
+    );
+  }
+
+  // ================= 展会 =================
+  router.get('/api/v1/track2/events', (Request req) {
+    final events = db.select(
+      'SELECT * FROM show_event WHERE store_id=? AND open=1 ORDER BY event_date', [storeId],
+    );
+    return _ok(events.map((e) {
+      final slots = db.select(
+        'SELECT * FROM show_slot WHERE event_id=? ORDER BY sort_no', [e['id']],
+      );
+      return {
+        'id': e['id'],
+        'name': e['name'],
+        'date': e['event_date'],
+        'endDate': _s(e['end_date'] ?? e['event_date']),
+        'venue': _s(e['venue']),
+        'city': _s(e['city']),
+        'pricePerShotCents': _i(e['price_per_shot_cents']),
+        'slots': slots
+            .map((s) => {
+                  'id': s['id'],
+                  'time': s['time_range'],
+                  'total': _i(s['total']),
+                  'left': _i(s['left_count']),
+                })
+            .toList(),
+      };
+    }).toList());
+  });
+
+  router.get('/api/v1/track2/events/all', (Request req) => guard(req, () {
+        final events = db.select('SELECT * FROM show_event WHERE store_id=?', [storeId]);
+        return _ok(events.map((e) {
+          final slots = db.select('SELECT * FROM show_slot WHERE event_id=?', [e['id']]);
+          return {
+            'id': e['id'],
+            'name': e['name'],
+            'date': e['event_date'],
+            'endDate': _s(e['end_date'] ?? e['event_date']),
+            'venue': _s(e['venue']),
+            'city': _s(e['city']),
+            'open': _i(e['open']) == 1,
+            'pricePerShotCents': _i(e['price_per_shot_cents']),
+            'slots': slots
+                .map((s) => {
+                      'id': s['id'],
+                      'time': s['time_range'],
+                      'total': _i(s['total']),
+                      'left': _i(s['left_count']),
+                    })
+                .toList(),
+          };
+        }).toList());
+      }));
+
+  router.post('/api/v1/track2/events/<id>/slots/<slotId>', (Request req, String id, String slotId) async {
+    if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final left = int.tryParse(f['left'] ?? '');
+    if (left == null) return _fail('bad_request', 'left 必须是数字');
+    final s = db.select('SELECT * FROM show_slot WHERE id=? AND event_id=?', [slotId, id]);
+    if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
+    final total = _i(s.first['total']);
+    final clamp = left.clamp(0, total);
+    db.execute('UPDATE show_slot SET left_count=? WHERE id=?', [clamp, slotId]);
+    return _ok({'left': clamp});
+  });
+
+  // ================= 正片订单 =================
+  router.post('/api/v1/track2/photo-orders', (Request req) async {
+    final f = await readForm(req);
+
+    final name = (f['customerName'] ?? '').trim();
+    final phone = (f['phone'] ?? '').trim();
+    if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
+      return _fail('bad_phone', '手机号格式不正确');
+    }
+    if (name.isEmpty) return _fail('bad_name', '请填写联系人');
+    // 正片统一价，在后台「系统设置」里改
+    final priceCents = _i(
+      configOf(db, 'photo_price_cents')?.trim().isNotEmpty == true
+          ? int.tryParse(configOf(db, 'photo_price_cents')!.trim())
+          : 80000,
+    );
+    if (priceCents <= 0) {
+      return _fail('no_price', '正片价格还没设置，请先到后台设置', status: 409);
+    }
+
+    final id = 'po${DateTime.now().microsecondsSinceEpoch}';
+    final no = orderNo('PH');
+    final amount = priceCents;
+    db.execute(
+      'INSERT INTO photo_order (id, order_no, store_id, service_name, '
+      'customer_name, phone, wechat, theme, scene, shoot_date, period, costume, reference_url, '
+      'amount_cents, status, created_at, updated_at) '
+      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [
+        id, no, storeId, _s(configOf(db, 'photo_service_name') ?? '正片拍摄'),
+        name, phone, f['wechat'], f['theme'], f['scene'], f['date'], f['period'],
+        f['costume'], f['referenceUrl'], amount, 'pending', _now(), _now(),
+      ],
+    );
+    recordPayment('photo', id, amount);
+    return _ok({'id': id, 'orderNo': no, 'amountCents': amount, 'status': 'pending'});
+  });
+
+  router.get('/api/v1/track2/photo-orders', (Request req) {
+    final q = req.url.queryParameters;
+    final page = int.tryParse(q['page'] ?? '1') ?? 1;
+    final size = int.tryParse(q['pageSize'] ?? '20') ?? 20;
+    final status = q['status'] ?? '';
+    final kw = (q['keyword'] ?? '').trim();
+
+    return guard(req, () {
+      final where = StringBuffer('o.store_id = ?');
+      final args = <Object>[storeId];
+      if (status.isNotEmpty) { where.write(' AND o.status = ?'); args.add(status); }
+      if (kw.isNotEmpty) {
+        where.write(' AND (o.order_no LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ?)');
+        args..add('%$kw%')..add('%$kw%')..add('%$kw%');
+      }
+      final total = _i(db.select(
+        'SELECT COUNT(*) AS c FROM photo_order o WHERE $where', args,
+      ).first['c']);
+      final rows = db.select(
+        'SELECT o.* FROM photo_order o '
+        'WHERE $where ORDER BY o.created_at DESC LIMIT ? OFFSET ?',
+        [...args, size, (page - 1) * size],
+      );
+      return _ok({
+        'total': total, 'page': page, 'pageSize': size,
+        'items': rows.map((r) => {
+          'id': r['id'],
+          'orderNo': r['order_no'],
+          'serviceName': _s(r['service_name']),
+
+          'customerName': r['customer_name'],
+          'phone': r['phone'],
+          'theme': _s(r['theme']),
+          'date': _s(r['shoot_date']),
+          'period': _s(r['period']),
+          'amountCents': _i(r['amount_cents']),
+          'status': r['status'],
+          'adminRemark': _s(r['admin_remark']),
+          'createdAt': r['created_at'],
+        }).toList(),
+      });
+    });
+  });
+
+  router.post('/api/v1/track2/photo-orders/<id>/status', (Request req, String id) async {
+    if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final status = f['status'] ?? '';
+    if (!['pending', 'scheduled', 'completed', 'cancelled'].contains(status)) {
+      return _fail('bad_status', '状态不合法');
+    }
+    db.execute('UPDATE photo_order SET status=?, updated_at=? WHERE id=? AND store_id=?',
+        [status, _now(), id, storeId]);
+    return _ok({'id': id, 'status': status});
+  });
+
+  router.post('/api/v1/track2/photo-orders/<id>/remark', (Request req, String id) async {
+    if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    db.execute('UPDATE photo_order SET admin_remark=?, updated_at=? WHERE id=?',
+        [f['remark'] ?? '', _now(), id]);
+    return _ok({'id': id});
+  });
+
+  // ================= 场照订单 =================
+  router.post('/api/v1/track2/event-orders', (Request req) async {
+    final f = await readForm(req);
+    final name = (f['customerName'] ?? '').trim();
+    final phone = (f['phone'] ?? '').trim();
+    if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
+      return _fail('bad_phone', '手机号格式不正确');
+    }
+    if (name.isEmpty) return _fail('bad_name', '请填写联系人');
+    final slotId = f['slotId'] ?? '';
+    final s = db.select('SELECT * FROM show_slot WHERE id=?', [slotId]);
+    if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
+    if (_i(s.first['left_count']) <= 0) return _fail('sold_out', '该时段名额已满', status: 409);
+
+    final shots = int.tryParse(f['expectedShots'] ?? '') ?? 4;
+    if (shots <= 0) return _fail('bad_shots', '张数必须大于 0');
+
+    // 单价挂在展会上，金额 = 单价 × 张数
+    final evRows = db.select(
+      'SELECT price_per_shot_cents, name FROM show_event WHERE id=?', [s.first['event_id']],
+    );
+    final unitPrice = evRows.isEmpty ? 0 : _i(evRows.first['price_per_shot_cents']);
+    if (unitPrice <= 0) {
+      return _fail('no_price', '该展会还没设置每张单价，请联系店家', status: 409);
+    }
+    final amount = unitPrice * shots;
+    final id = 'eo${DateTime.now().microsecondsSinceEpoch}';
+    final code = voucher();
+    final eventOrderNo = orderNo('EV');
+
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('UPDATE show_slot SET left_count = left_count - 1 WHERE id=?', [slotId]);
+      db.execute(
+        'INSERT INTO event_order (id, order_no, voucher_code, store_id, event_id, slot_id, '
+        'customer_name, phone, cos_name, series, expected_shots, remark, amount_cents, status, '
+        'created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [
+          id, eventOrderNo, code, storeId, s.first['event_id'], slotId,
+          name, phone, f['cosName'], f['series'], shots, f['remark'],
+          amount, 'pending', _now(), _now(),
+        ],
+      );
+      db.execute('COMMIT');
+    } catch (e) {
+      db.execute('ROLLBACK');
+      return _fail('create_failed', '$e', status: 500);
+    }
+    recordPayment('event', id, amount);
+    return _ok({
+      'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
+      'amountCents': amount, 'status': 'pending',
+      'slotTime': s.first['time_range'],
+    });
+  });
+
+  router.get('/api/v1/track2/event-orders', (Request req) {
+    final q = req.url.queryParameters;
+    final page = int.tryParse(q['page'] ?? '1') ?? 1;
+    final size = int.tryParse(q['pageSize'] ?? '20') ?? 20;
+    final status = q['status'] ?? '';
+    final kw = (q['keyword'] ?? '').trim();
+
+    return guard(req, () {
+      final where = StringBuffer('o.store_id = ?');
+      final args = <Object>[storeId];
+      if (status.isNotEmpty) { where.write(' AND o.status = ?'); args.add(status); }
+      if (kw.isNotEmpty) {
+        where.write(' AND (o.order_no LIKE ? OR o.customer_name LIKE ? OR o.cos_name LIKE ?)');
+        args..add('%$kw%')..add('%$kw%')..add('%$kw%');
+      }
+      final total = _i(db.select(
+        'SELECT COUNT(*) AS c FROM event_order o WHERE $where', args,
+      ).first['c']);
+      final rows = db.select(
+        'SELECT o.*, e.name AS event_name, s.time_range FROM event_order o '
+        'JOIN show_event e ON e.id=o.event_id JOIN show_slot s ON s.id=o.slot_id '
+        'WHERE $where ORDER BY o.created_at DESC LIMIT ? OFFSET ?',
+        [...args, size, (page - 1) * size],
+      );
+      return _ok({
+        'total': total, 'page': page, 'pageSize': size,
+        'items': rows.map((r) => {
+          'id': r['id'],
+          'orderNo': r['order_no'],
+          'voucherCode': r['voucher_code'],
+          'eventName': r['event_name'],
+          'slotTime': r['time_range'],
+          'customerName': r['customer_name'],
+          'phone': r['phone'],
+          'cosName': _s(r['cos_name']),
+          'series': _s(r['series']),
+          'expectedShots': _i(r['expected_shots']),
+          'amountCents': _i(r['amount_cents']),
+          'status': r['status'],
+          'adminRemark': _s(r['admin_remark']),
+          'createdAt': r['created_at'],
+        }).toList(),
+      });
+    });
+  });
+
+  router.post('/api/v1/track2/event-orders/<id>/status', (Request req, String id) async {
+    if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final status = f['status'] ?? '';
+    if (!['pending', 'confirmed', 'completed', 'cancelled'].contains(status)) {
+      return _fail('bad_status', '状态不合法');
+    }
+    final row = db.select('SELECT * FROM event_order WHERE id=?', [id]);
+    if (row.isEmpty) return _fail('not_found', '订单不存在', status: 404);
+
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('UPDATE event_order SET status=?, updated_at=? WHERE id=?', [status, _now(), id]);
+      // 取消时把名额还回去，避免"取消后名额永久占用"
+      if (status == 'cancelled' && row.first['status'] != 'cancelled') {
+        db.execute('UPDATE show_slot SET left_count = left_count + 1 WHERE id=?',
+            [row.first['slot_id']]);
+      }
+      db.execute('COMMIT');
+    } catch (e) {
+      db.execute('ROLLBACK');
+      return _fail('update_failed', '$e', status: 500);
+    }
+    return _ok({'id': id, 'status': status});
+  });
+
+  router.post('/api/v1/track2/event-orders/<id>/remark', (Request req, String id) async {
+    if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    db.execute('UPDATE event_order SET admin_remark=?, updated_at=? WHERE id=?',
+        [f['remark'] ?? '', _now(), id]);
+    return _ok({'id': id});
+  });
+
+  // ================= 轨道二独立统计 =================
+  router.get('/api/v1/track2/overview', (Request req) => guard(req, () {
+        final today = _date();
+        final month = today.substring(0, 7);
+        int count(String table, String where, List<Object> args) =>
+            _i(db.select('SELECT COUNT(*) AS c FROM $table WHERE $where', args).first['c']);
+
+        final photoTotal = count('photo_order', 'store_id=?', [storeId]);
+        final eventTotal = count('event_order', 'store_id=?', [storeId]);
+        final pending = count('photo_order', "store_id=? AND status='pending'", [storeId]) +
+            count('event_order', "store_id=? AND status='pending'", [storeId]);
+        final todayCount = count('photo_order', 'store_id=? AND substr(created_at,1,10)=?', [storeId, today]) +
+            count('event_order', 'store_id=? AND substr(created_at,1,10)=?', [storeId, today]);
+        final monthIncome = _i(db.select(
+          "SELECT COALESCE(SUM(amount_cents),0) AS s FROM track2_payment "
+          "WHERE store_id=? AND status='paid' AND substr(created_at,1,10) LIKE ?",
+          [storeId, '$month%'],
+        ).first['s']);
+
+        return _ok({
+          'photoOrders': photoTotal,
+          'eventOrders': eventTotal,
+          'pending': pending,
+          'todayOrders': todayCount,
+          'monthIncomeCents': monthIncome,
+          'ledger': 'track2_payment', // 独立账本，不进影棚日结
+        });
+      }));
+}

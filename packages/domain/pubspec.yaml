@@ -1,0 +1,10 @@
+name: studio_domain
+description: 影棚预约营业登记 · 业务规则层（纯 Dart，不依赖 Flutter，前后端共用）
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dev_dependencies:
+  test: ^1.24.0

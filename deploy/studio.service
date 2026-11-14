@@ -1,0 +1,35 @@
+# /etc/systemd/system/studio.service
+[Unit]
+Description=Studio Booking Server
+After=network.target
+
+[Service]
+Type=simple
+User=studio
+Group=studio
+WorkingDirectory=/opt/studio
+Environment=STUDIO_DB=/var/lib/studio/studio.db
+Environment=STUDIO_DOCS_DIR=/opt/studio/docs
+Environment=PORT=8080
+# 关键：锁定时区。服务器默认 UTC，会让晚场的账记到前一天。
+Environment=TZ=Asia/Shanghai
+Environment=STUDIO_WEBAPP_DIR=/opt/studio/webapp
+Environment=STUDIO_UPLOAD_DIR=/opt/studio/uploads
+ExecStart=/opt/studio/studio-server
+Restart=always
+RestartSec=3
+
+# 只监听本机，外网一律经由 Caddy（TLS 终结）
+Environment=BIND=127.0.0.1
+
+# 加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# 上传目录必须可写，否则上传图片会报 Read-only file system
+ReadWritePaths=/var/lib/studio /opt/studio/uploads
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
