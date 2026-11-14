@@ -29,8 +29,12 @@
 
 ```
 https://huangyou.win              ← 主地址
+https://www.huangyou.win          ← 同上（www 别名）
+```
+
+```
+https://huangyou.win              ← 主地址
 https://www.huangyou.win
-https://studio.huangyou.win
 ```
 
 - 域名：`huangyou.win`（Cloudflare 托管，active）
