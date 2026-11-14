@@ -62,6 +62,9 @@ cat <<TIP
 
 部署完成。
 
+# 有 CF_API_TOKEN 就顺手清边缘缓存，否则发版后最多 60 秒用户看到旧页面
+"$(dirname "$0")/../deploy/cf-purge.sh" 2>/dev/null || true
+
   打开：http://$(echo "$TARGET" | cut -d@ -f2):8080
   ${DOMAIN:+HTTPS：https://$DOMAIN}
   首次会要求设置管理员密码。
