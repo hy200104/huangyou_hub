@@ -45,7 +45,7 @@ const _css = r'''
 :root{--ink:#1a1a1a;--muted:#6b7280;--line:#e5e7eb;--bg:#f7f7f8;
 --brand:#1f6feb;--ok:#0f7b3f;--warn:#b45309;--danger:#b91c1c}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+body{margin:0;font:14px/1.6 "HarmonyOS Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
 color:var(--ink);background:var(--bg)}
 header{background:#fff;border-bottom:1px solid var(--line);padding:0 20px;
 display:flex;align-items:center;gap:24px;height:52px;position:sticky;top:0;z-index:9}
@@ -177,6 +177,7 @@ String page({
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/fonts/harmonyos.css">
 <title>${esc(title)} · 影棚营业</title>
 <style>$_css</style>
 </head>
@@ -253,7 +254,7 @@ String loginPage({String? error, bool setup = false, bool needsAccount = false})
 const _publicCss = r'''
 :root{--ink:#111;--muted:#6b7280;--line:#e8e8ec;--brand:#0f62fe;--bg:#fafafa}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font:16px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+body{margin:0;font:16px/1.65 "HarmonyOS Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
 color:var(--ink);background:var(--bg)}
 .wrap{max-width:520px;margin:0 auto;padding:0 18px 48px}
 .top{padding:28px 0 18px}
@@ -308,6 +309,7 @@ String intakeForm({
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>到店登记 · ${esc(storeName)}</title>
+<link rel="stylesheet" href="/fonts/harmonyos.css">
 <style>$_publicCss</style>
 </head>
 <body>
@@ -366,6 +368,7 @@ String intakeSuccess({required String code, required String storeName}) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>登记成功 · ${esc(storeName)}</title>
+<link rel="stylesheet" href="/fonts/harmonyos.css">
 <style>$_publicCss</style>
 </head>
 <body>

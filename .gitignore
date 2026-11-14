@@ -17,3 +17,6 @@ docs/*.tar.gz
 
 # 系统文件
 .DS_Store
+
+# 华为字体（15MB，体积大；用 scripts/fetch-fonts.cjs 重新获取）
+webapp/public/fonts/

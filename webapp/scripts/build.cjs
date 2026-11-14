@@ -32,6 +32,17 @@ esbuild.buildSync({
   logLevel: 'warning',
 })
 
+// 清掉任何 "* 2.js" 这类系统重名垃圾（历史上 scp/访达产生过）
+for (const f of fs.readdirSync(out)) {
+  if (/ \d+\.[a-z0-9]+$/i.test(f)) fs.rmSync(path.join(out, f), { force: true })
+}
+
+// 静态资源（字体等）原样拷到 dist 根
+const publicDir = path.join(__dirname, '..', 'public')
+if (fs.existsSync(publicDir)) {
+  fs.cpSync(publicDir, out, { recursive: true })
+}
+
 const files = fs.readdirSync(out).filter((f) => f.endsWith('.js') || f.endsWith('.css'))
 const entry = files.find((f) => f.startsWith('main.') && f.endsWith('.js'))
 const css = files.find((f) => f.endsWith('.css'))
@@ -42,6 +53,7 @@ fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>尘光映画 · 摄影预约平台</title>
+    <link rel="stylesheet" href="/fonts/harmonyos.css" />
     <link rel="stylesheet" href="/${css}" />
   </head>
   <body>

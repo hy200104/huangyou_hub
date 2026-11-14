@@ -56,6 +56,9 @@ String _contentType(String p) {
   if (p.endsWith('.ico')) return 'image/x-icon';
   if (p.endsWith('.json')) return 'application/json; charset=utf-8';
   if (p.endsWith('.html')) return 'text/html; charset=utf-8';
+  if (p.endsWith('.woff2')) return 'font/woff2';
+  if (p.endsWith('.woff')) return 'font/woff';
+  if (p.endsWith('.ttf')) return 'font/ttf';
   return 'application/octet-stream';
 }
 
@@ -81,6 +84,9 @@ void mountWebapp(
     if (p.endsWith('.ico')) return 'image/x-icon';
     if (p.endsWith('.json')) return 'application/json; charset=utf-8';
     if (p.endsWith('.html')) return 'text/html; charset=utf-8';
+  if (p.endsWith('.woff2')) return 'font/woff2';
+  if (p.endsWith('.woff')) return 'font/woff';
+  if (p.endsWith('.ttf')) return 'font/ttf';
     return null;
   }
 
