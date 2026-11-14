@@ -112,9 +112,9 @@ void main() {
   group('两套账互不干扰', () {
     test('轨道二收款不进影棚日结', () async {
       // 影棚侧充值一次
-      await post('/members', {'name': '林小满', 'phone': '13800001234'});
+      await post('/api/v1/members', {'name': '林小满', 'phone': '13800001234'});
       final mid = db.select('SELECT id FROM member').first['id'] as String;
-      await post('/member/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
+      await post('/api/v1/members/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
 
       // 轨道二下单
       await post('/api/v1/track2/photo-orders', {

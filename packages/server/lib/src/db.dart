@@ -14,6 +14,15 @@ Database openStudioDb({String? path, String? docsDir}) {
   final db = (path == null) ? sqlite3.openInMemory() : sqlite3.open(path);
   db.execute('PRAGMA foreign_keys = ON');
 
+  // 性能与并发：WAL 让「读」不挡「写」，忙等不再立刻报 database is locked
+  if (path != null) {
+    db.execute('PRAGMA journal_mode = WAL');
+    db.execute('PRAGMA synchronous = NORMAL');
+    db.execute('PRAGMA cache_size = -8000'); // 8MB 页缓存
+    db.execute('PRAGMA busy_timeout = 5000');
+    db.execute('PRAGMA temp_store = MEMORY');
+  }
+
   final hasStore = db
       .select("SELECT name FROM sqlite_master WHERE type='table' AND name='store'")
       .isNotEmpty;
@@ -99,6 +108,7 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'times_batch', 'held_times', 'INTEGER NOT NULL DEFAULT 0');
   _ensureColumn(db, 'booking', 'times_held', 'INTEGER NOT NULL DEFAULT 0');
   _ensureTimesHold(db);
+  _ensureIndexes(db);
 
   return db;
 }
@@ -459,6 +469,32 @@ void _ensureTimesHold(Database db) {
   ''');
   db.execute('CREATE INDEX IF NOT EXISTS idx_hold_booking ON times_hold(booking_id, status)');
   db.execute('CREATE INDEX IF NOT EXISTS idx_hold_batch ON times_hold(batch_id, status)');
+}
+
+/// 热查询用到的索引；老库补齐，新库由 schema.sql 建。
+void _ensureIndexes(Database db) {
+  const idx = [
+    // 时段冲突 / 占用查询：按棚 + 时间区间
+    'CREATE INDEX IF NOT EXISTS idx_booking_studio_time ON booking(store_id, studio_id, start_at)',
+    // 列表页：按状态 + 时间排序
+    'CREATE INDEX IF NOT EXISTS idx_booking_status_time ON booking(store_id, status, start_at)',
+    // 日结 / 看板：按创建时间取当天
+    'CREATE INDEX IF NOT EXISTS idx_booking_created ON booking(store_id, created_at)',
+    // 会员的预约（我的预约、删会员前的校验）
+    'CREATE INDEX IF NOT EXISTS idx_booking_member ON booking(member_id)',
+    // 充值单：后台待确认列表、按手机号查重
+    'CREATE INDEX IF NOT EXISTS idx_recharge_status ON recharge_order(store_id, status)',
+    'CREATE INDEX IF NOT EXISTS idx_recharge_phone ON recharge_order(phone)',
+    // 场照订单
+    'CREATE INDEX IF NOT EXISTS idx_event_order_status ON event_order(store_id, status)',
+  ];
+  for (final sql in idx) {
+    try {
+      db.execute(sql);
+    } catch (e) {
+      stderr.writeln('[建索引跳过] $e');
+    }
+  }
 }
 
 void _ensureColumn(Database db, String table, String column, String decl) {

@@ -11,7 +11,7 @@ import 'api/ops.dart';
 import 'api/upload.dart';
 import 'api/promotion.dart';
 import 'api/track2.dart';
-import 'booking/booking_module.dart';
+import 'intake/intake_module.dart';
 
 /// 一个模块在导航里的样子
 class ModuleNavItem {
@@ -60,7 +60,7 @@ final List<ModuleDef> appModules = [
       ModuleNavItem('/intake-list', '客户登记'),
       ModuleNavItem('/day-close', '日结'),
     ],
-    mount: mountBookingModule,
+    mount: mountIntakeModule,
     publicPaths: const {'/intake', '/qr.svg'},
   ),
   ModuleDef(

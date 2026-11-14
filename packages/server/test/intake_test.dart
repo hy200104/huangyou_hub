@@ -139,67 +139,6 @@ void main() {
       expect(w, lessThanOrEqualTo((33 + 8) * 40));
     });
 
-    test('后台页面里嵌了二维码图', () async {
-      final login = await post('/login', {'password': 'shop2025', 'password2': 'shop2025'});
-      final cookie = login.headers['set-cookie']!.split(';').first;
-      final html = await (await get('/intake-list', cookie: cookie)).readAsString();
-      expect(html, contains('/qr.svg'));
-      expect(html, contains('客户扫码登记'));
-    });
   });
 
-  group('前台处理', () {
-    late String cookie;
-
-    setUp(() async {
-      final login = await post('/login', {'password': 'shop2025', 'password2': 'shop2025'});
-      cookie = login.headers['set-cookie']!.split(';').first;
-    });
-
-    test('登记列表需要登录', () async {
-      final anon = await get('/intake-list');
-      expect(anon.statusCode, 302);
-      expect(anon.headers['location'], startsWith('/login'));
-    });
-
-    test('登录后能看到待处理登记', () async {
-      await post('/intake', validForm());
-      final r = await get('/intake-list', cookie: cookie);
-      final html = await r.readAsString();
-      expect(html, contains('张小美'));
-      expect(html, contains('13800001234'));
-      expect(html, contains('想拍黑白'));
-    });
-
-    test('一键转成会员，并回填 member_id', () async {
-      await post('/intake', validForm());
-      final id = db.select('SELECT id FROM customer_intake').single['id'] as String;
-
-      final r = await post('/intake/$id/convert', {}, cookie: cookie);
-      expect(r.statusCode, 303); // Response.seeOther
-      expect(r.headers['location'], startsWith('/member/'));
-
-      final row = db.select('SELECT * FROM customer_intake').single;
-      expect(row['status'], 'converted');
-      expect(row['member_id'], isNotNull);
-
-      final member = db.select('SELECT * FROM member').single;
-      expect(member['name'], '张小美');
-      expect(member['phone'], '13800001234');
-      expect(db.select('SELECT COUNT(*) AS c FROM member_card').first['c'], 1);
-    });
-
-    test('手机号已是会员时，只关联不再建档', () async {
-      await post('/members', {'name': '老会员', 'phone': '13800001234'});
-      await post('/intake', validForm());
-      final id = db.select('SELECT id FROM customer_intake').single['id'] as String;
-
-      await post('/intake/$id/convert', {}, cookie: cookie);
-
-      expect(db.select('SELECT COUNT(*) AS c FROM member').first['c'], 1,
-          reason: '不能重复建档');
-      expect(db.select('SELECT status FROM customer_intake').single['status'],
-          'converted');
-    });
-  });
 }

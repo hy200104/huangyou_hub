@@ -94,7 +94,7 @@ void main() {
     test('退还定金后写审计并取消预约', () async {
       final b = await newBooking(mode: 'deposit_balance', deposit: '100');
       final id = b['id'] as String;
-      await post('/booking/$id/deposit', {'amount': '100', 'channel': 'wechat'});
+      await post('/api/v1/bookings/$id/deposit', {'amountCents': '10000', 'channel': 'wechat'});
 
       final r = await post('/api/v1/bookings/$id/refund', {'decision': 'refund', 'reason': '客户改期'});
       final raw = await r.readAsString();
@@ -111,7 +111,7 @@ void main() {
     test('没收定金也记录', () async {
       final b = await newBooking(mode: 'deposit_balance', deposit: '100');
       final id = b['id'] as String;
-      await post('/booking/$id/deposit', {'amount': '100', 'channel': 'wechat'});
+      await post('/api/v1/bookings/$id/deposit', {'amountCents': '10000', 'channel': 'wechat'});
       final r = await post('/api/v1/bookings/$id/refund', {'decision': 'forfeit', 'reason': 'no show'});
       expect(r.statusCode, 200, reason: await r.readAsString());
       expect(db.select(
@@ -134,7 +134,7 @@ void main() {
   group('审计日志', () {
     test('能查到操作记录', () async {
       final b = await newBooking(mode: 'deposit_balance', deposit: '100');
-      await post('/booking/${b['id']}/deposit', {'amount': '100', 'channel': 'wechat'});
+      await post('/api/v1/bookings/${b['id']}/deposit', {'amountCents': '10000', 'channel': 'wechat'});
       await post('/api/v1/bookings/${b['id']}/refund', {'decision': 'refund'});
 
       final d = body(await (await get('/api/v1/admin/audit')).readAsString())['data'];
@@ -146,7 +146,7 @@ void main() {
 
     test('按动作筛选', () async {
       final b = await newBooking(mode: 'deposit_balance', deposit: '100');
-      await post('/booking/${b['id']}/deposit', {'amount': '100', 'channel': 'wechat'});
+      await post('/api/v1/bookings/${b['id']}/deposit', {'amountCents': '10000', 'channel': 'wechat'});
       await post('/api/v1/bookings/${b['id']}/refund', {'decision': 'refund'});
       final d = body(await (await get('/api/v1/admin/audit?action=refund')).readAsString())['data'];
       expect((d['items'] as List).every((x) => x['action'].toString().contains('refund')), true);

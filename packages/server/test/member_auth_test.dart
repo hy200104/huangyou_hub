@@ -39,7 +39,7 @@ void main() {
     final login = await post('/login', {'password': 'shop2025', 'password2': 'shop2025'});
     staffCookie = login.headers['set-cookie']!.split(';').first;
 
-    await post('/members', {'name': '林小满', 'phone': '13800001234'}, cookie: staffCookie);
+    await post('/api/v1/members', {'name': '林小满', 'phone': '13800001234'}, cookie: staffCookie);
     memberId = db.select('SELECT id FROM member').first['id'] as String;
   });
 
@@ -130,7 +130,7 @@ void main() {
     });
 
     test('没设过码 → 409 提示到店设置', () async {
-      await post('/members', {'name': '没设码', 'phone': '13700007777'}, cookie: staffCookie);
+      await post('/api/v1/members', {'name': '没设码', 'phone': '13700007777'}, cookie: staffCookie);
       final r = await post('/api/v1/member/login', {'phone': '13700007777', 'pin': '1234'});
       expect(r.statusCode, 409);
     });
@@ -196,7 +196,7 @@ void main() {
   group('我的账户', () {
     test('返回剩余次数与充值记录', () async {
       await post('/api/v1/members/$memberId/pin', {'pin': '3721'}, cookie: staffCookie);
-      await post('/member/$memberId/recharge', {'planId': 'plan-normal', 'channel': 'wechat'},
+      await post('/api/v1/members/$memberId/recharge', {'planId': 'plan-normal', 'channel': 'wechat'},
           cookie: staffCookie);
       final cookie = await loginCookie('13800001234', '3721');
 

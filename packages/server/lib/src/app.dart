@@ -178,6 +178,14 @@ Handler buildApp({
     });
   });
 
+  // 没有前端产物时，首页给一句明确提示，而不是 404
+  if (!spaMode) {
+    router.get('/', (Request req) => htmlResponse(
+          '<h1>前端未部署</h1><p>请先构建 webapp 并设置 STUDIO_WEBAPP_DIR。</p>',
+          status: 200,
+        ));
+  }
+
   // ================= 挂载各模块 =================
   for (final m in appModules) {
     m.mount(router, ctx);

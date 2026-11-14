@@ -32,10 +32,9 @@ void main() {
     expect(r.headers['location'], '/login');
   });
 
-  test('未登录直接 POST 记账接口 → 也跳登录（不落库）', () async {
-    final r = await post('/members', {'name': '张三', 'phone': '13800000001'});
-    expect(r.statusCode, 302);
-    expect(r.headers['location'], contains('/login'));
+  test('未登录调用接口 → 401 且不落库', () async {
+    final r = await post('/api/v1/members', {'name': '张三', 'phone': '13800000001'});
+    expect(r.statusCode, 401);
     expect(db.select('SELECT COUNT(*) AS c FROM member').first['c'], 0);
   });
 
@@ -57,9 +56,9 @@ void main() {
     expect(setCookie, contains('SameSite=Lax'));
 
     final token = setCookie.split(';').first; // studio_sid=xxx
-    final home = await get('/', cookie: token);
+    final home = await get('/api/v1/me', cookie: token);
     expect(home.statusCode, 200);
-    expect(await home.readAsString(), contains('今日收款'));
+    expect(await home.readAsString(), contains('owner'));
   });
 
   test('密码错误 → 401，且不给会话', () async {

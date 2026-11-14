@@ -62,9 +62,9 @@ void main() {
   });
 
   test('会员列表返回次卡余额，而不是金额余额', () async {
-    await post('/members', {'name': '林小满', 'phone': '13800001234'});
+    await post('/api/v1/members', {'name': '林小满', 'phone': '13800001234'});
     final mid = db.select('SELECT id FROM member').first['id'] as String;
-    await post('/member/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
+    await post('/api/v1/members/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
 
     final r = await get('/api/v1/members');
     final data = body(await r.readAsString())['data'];
@@ -75,9 +75,9 @@ void main() {
   });
 
   test('会员详情带批次与充值记录', () async {
-    await post('/members', {'name': '林小满', 'phone': '13800001234'});
+    await post('/api/v1/members', {'name': '林小满', 'phone': '13800001234'});
     final mid = db.select('SELECT id FROM member').first['id'] as String;
-    await post('/member/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
+    await post('/api/v1/members/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
 
     final r = await get('/api/v1/members/$mid');
     final d = body(await r.readAsString())['data'];
@@ -89,10 +89,10 @@ void main() {
   });
 
   test('预约列表分页 + 状态筛选', () async {
-    await post('/bookings', {
+    await post('/api/v1/bookings', {
       'date': '2025-03-05', 'start': '14:00', 'hours': '2',
       'studioId': 'studio-a',
-      'mode': 'deposit_balance', 'deposit': '200', 'customerName': '张三',
+      'mode': 'deposit_balance', 'deposit': '50', 'customerName': '张三', 'phone': '13800001234',
     });
     final r = await get('/api/v1/bookings?status=pending_deposit&pageSize=10');
     final d = body(await r.readAsString())['data'];
@@ -122,10 +122,10 @@ void main() {
 
   group('批量状态流转', () {
     Future<String> newBooking() async {
-      await post('/bookings', {
+      await post('/api/v1/bookings', {
         'date': '2025-03-07', 'start': '10:00', 'hours': '1',
         'studioId': 'studio-a',
-        'mode': 'full', 'deposit': '0', 'customerName': '批量测试',
+        'mode': 'full', 'deposit': '0', 'customerName': '批量测试', 'phone': '13800001234',
       });
       return db.select('SELECT id FROM booking ORDER BY created_at DESC LIMIT 1')
           .first['id'] as String;
@@ -147,14 +147,15 @@ void main() {
     });
 
     test('已收定金的单不能批量取消', () async {
-      await post('/bookings', {
+      final created = await post('/api/v1/bookings', {
         'date': '2025-03-08', 'start': '10:00', 'hours': '1',
         'studioId': 'studio-a',
-        'mode': 'deposit_balance', 'deposit': '200', 'customerName': '有定金',
+        'mode': 'deposit_balance', 'deposit': '50', 'customerName': '有定金', 'phone': '13800001234',
       });
+      expect(created.statusCode, 200, reason: await created.readAsString());
       final id = db.select('SELECT id FROM booking ORDER BY created_at DESC LIMIT 1')
           .first['id'] as String;
-      await post('/booking/$id/deposit', {'amount': '200', 'channel': 'wechat'});
+      await post('/api/v1/bookings/$id/deposit', {'amountCents': '5000', 'channel': 'wechat'});
       final r = await post('/api/v1/bookings/$id/status', {'status': 'cancelled'});
       expect(r.statusCode, 409);
       expect(db.select('SELECT status FROM booking WHERE id=?', [id]).first['status'],

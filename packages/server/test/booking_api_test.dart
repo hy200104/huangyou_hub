@@ -212,7 +212,7 @@ void main() {
         extra: {'mode': 'deposit_balance', 'deposit': '50'},
       );
       final id = b['body']['data']['id'] as String;
-      await post('/booking/$id/deposit', {'amount': '50', 'channel': 'wechat'}, auth: true);
+      await post('/api/v1/bookings/$id/deposit', {'amountCents': '5000', 'channel': 'wechat'}, auth: true);
       final r = await post('/api/v1/bookings/$id/settle',
           {'method': 'times', 'timesNeeded': '1'}, auth: true);
       expect(r.statusCode, 409);
@@ -223,7 +223,7 @@ void main() {
       await memberWithTimes(10);
       final b = await createBooking(extra: {'mode': 'deposit_balance', 'deposit': '50'});
       final id = b['body']['data']['id'] as String;
-      await post('/booking/$id/deposit', {'amount': '50', 'channel': 'wechat'}, auth: true);
+      await post('/api/v1/bookings/$id/deposit', {'amountCents': '5000', 'channel': 'wechat'}, auth: true);
 
       final r = await post('/api/v1/bookings/$id/settle',
           {'method': 'cash', 'cash': '100'}, auth: true);
