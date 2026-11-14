@@ -177,6 +177,10 @@ String page({
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0F1115">
 <link rel="stylesheet" href="/fonts/harmonyos.css">
 <title>${esc(title)} · 影棚营业</title>
 <style>$_css</style>
@@ -309,6 +313,10 @@ String intakeForm({
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>到店登记 · ${esc(storeName)}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0F1115">
 <link rel="stylesheet" href="/fonts/harmonyos.css">
 <style>$_publicCss</style>
 </head>
@@ -368,6 +376,10 @@ String intakeSuccess({required String code, required String storeName}) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>登记成功 · ${esc(storeName)}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0F1115">
 <link rel="stylesheet" href="/fonts/harmonyos.css">
 <style>$_publicCss</style>
 </head>
