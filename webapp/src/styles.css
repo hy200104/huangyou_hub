@@ -225,7 +225,6 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 
 /* ============ 时段选择 ============ */
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
-@media (max-width:640px){.slots{grid-template-columns:repeat(2,1fr)}}
 .slot{padding:10px 6px;border-radius:10px;border:1px solid var(--line);
   background:#12151b;cursor:pointer;text-align:center;font-size:13px;transition:.16s}
 .slot:hover:not(.disabled):not(.taken){border-color:var(--line-strong)}
@@ -446,8 +445,20 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   .tbl .actions .btn{flex:1 1 auto}
 
   /* ---------- 时段：两列，便于拇指点击 ---------- */
-  .slots{grid-template-columns:repeat(2,1fr);gap:8px}
-  .slot{padding:14px 6px;font-size:14px}
+  /* 时段：手机上横向滑动，不要摊成一堆把表单挤下去 */
+  .slots{
+    display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;
+    scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
+    padding:2px 2px 8px;margin:0 -2px;
+  }
+  .slots .slot{
+    flex:0 0 auto;width:108px;scroll-snap-align:start;
+    padding:12px 8px;font-size:13px;
+  }
+  .slots .slot .slot-note{font-size:10px}
+  .slots::-webkit-scrollbar{height:3px}
+  .slots::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+  .slots::-webkit-scrollbar-track{background:transparent}
 
   /* ---------- 卡片网格 ---------- */
   .grid-3,.grid-4{grid-template-columns:1fr;gap:12px}

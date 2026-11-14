@@ -249,7 +249,9 @@ export default function StudioBookingPage() {
             <div className="row-between mb8">
               <div className="h3 row" style={{ gap: 8, margin: 0 }}>
                 <Info size={16} /> 选择时段
-                <span className="muted fs12">（09:00 — 22:00，可多选）</span>
+                <span className="muted fs12">
+                  （09:00 — 22:00，可多选<span className="show-sm">，左右滑动查看全部</span>）
+                </span>
               </div>
               <span className="muted fs12">已选 {units} 档 · {hours} 小时</span>
             </div>
