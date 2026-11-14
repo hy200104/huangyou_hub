@@ -177,10 +177,10 @@ String page({
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#0F1115">
+<meta name="theme-color" content="#EB8732">
 <link rel="stylesheet" href="/fonts/harmonyos.css">
 <title>${esc(title)} · 影棚营业</title>
 <style>$_css</style>
@@ -235,6 +235,7 @@ String loginPage({String? error, bool setup = false, bool needsAccount = false})
     error: error,
     body: '''
 <div class="panel" style="max-width:380px;margin:8vh auto 0">
+  <img src="/brand/mark-gold.png" alt="" width="40" height="40" style="display:block;margin-bottom:10px">
   <h1>$title</h1>
   <p class="sub">$hint</p>
   <form method="post" action="/login">
@@ -313,10 +314,10 @@ String intakeForm({
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>到店登记 · ${esc(storeName)}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#0F1115">
+<meta name="theme-color" content="#EB8732">
 <link rel="stylesheet" href="/fonts/harmonyos.css">
 <style>$_publicCss</style>
 </head>
@@ -376,10 +377,10 @@ String intakeSuccess({required String code, required String storeName}) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>登记成功 · ${esc(storeName)}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#0F1115">
+<meta name="theme-color" content="#EB8732">
 <link rel="stylesheet" href="/fonts/harmonyos.css">
 <style>$_publicCss</style>
 </head>

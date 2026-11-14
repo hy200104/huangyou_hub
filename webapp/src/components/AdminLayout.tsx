@@ -47,7 +47,8 @@ export default function AdminLayout() {
   return (
     <div className="admin">
       <aside className={`sidebar${open ? ' open' : ''}`}>
-        <div className="sb-brand">
+        <div className="sb-brand row" style={{ gap: 8 }}>
+          <img src="/brand/mark-gold.png" alt="" width={20} height={20} style={{ display: 'block' }} />
           尘光映画 <span className="fs12 muted">· 管理后台</span>
         </div>
         <nav onClick={() => setOpen(false)}>

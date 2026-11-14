@@ -53,10 +53,10 @@ fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>尘光映画 · 摄影预约平台</title>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#0F1115" />
+    <meta name="theme-color" content="#EB8732" />
     <link rel="stylesheet" href="/fonts/harmonyos.css" />
     <link rel="stylesheet" href="/${css}" />
   </head>

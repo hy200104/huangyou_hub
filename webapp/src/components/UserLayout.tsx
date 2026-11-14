@@ -17,7 +17,7 @@ export default function UserLayout() {
     <>
       <header className="topbar">
         <Link to="/" className="brand">
-          <span className="dot" />
+          <img src="/brand/mark-gold.png" alt="" width={24} height={24} style={{ display: 'block' }} />
           尘光映画
         </Link>
         <nav className="topnav">

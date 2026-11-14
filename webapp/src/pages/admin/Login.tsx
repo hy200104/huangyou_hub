@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { KeyRound, Lock, User } from 'lucide-react'
+import { Lock, User } from 'lucide-react'
 import { backendAuth } from '../../services/backend'
 import { Button, Field, Input } from '../../components/ui'
 
@@ -43,7 +43,7 @@ export default function AdminLogin() {
               background: 'linear-gradient(135deg,#E0B060,#C8934A)', color: '#171310',
             }}
           >
-            <KeyRound size={22} />
+            <img src="/brand/mark-gold.png" alt="" width={26} height={26} style={{ display: 'block' }} />
           </div>
           <div className="h2 mb0 serif">管理后台</div>
           <div className="sub">尘光映画摄影工作室</div>
