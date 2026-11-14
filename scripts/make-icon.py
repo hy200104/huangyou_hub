@@ -2,7 +2,9 @@
 生成站点图标：深色圆角底 + 金色光圈环 + 橘色光点（尘光映画「一束光」的意象）。
 纯 Python 实现（zlib 手写 PNG，3x 超采样抗锯齿），无第三方依赖。
 
-    python3 scripts/make-icon.py
+    # 一次性装依赖（不进仓库）
+    python3 -m pip install --target ./.pylib pillow
+    PYTHONPATH=./.pylib python3 scripts/make-icon.py
 
 输出到 webapp/public/：
   favicon.svg  favicon.ico  favicon-32.png  apple-touch-icon.png  icon-192.png  icon-512.png
