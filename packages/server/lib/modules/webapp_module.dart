@@ -38,14 +38,37 @@ Response serveSpa(String root, String path) {
   final resolved = file.resolveSymbolicLinksSync();
   if (!resolved.startsWith(rootPath)) return Response.forbidden('forbidden');
 
-  final isAsset = target.startsWith('main.');
   return Response.ok(
     file.openRead(),
     headers: {
       'content-type': _contentType(target),
-      'cache-control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'cache-control': _cacheControl(target),
     },
   );
+}
+
+
+/// 带指纹或内容固定的资源可以长缓存；index.html 必须不缓存。
+/// 字体分片文件名带哈希、图片按目录约定不变，都给 immutable。
+bool _isImmutable(String path) {
+  if (path.startsWith('main.')) return true;
+  if (path.startsWith('chunk.')) return true;
+  if (path.startsWith('fonts/')) return true;
+  if (path.startsWith('brand/')) return true;
+  if (path.startsWith('favicon')) return true;
+  if (path.startsWith('apple-touch-icon')) return true;
+  if (path.startsWith('icon-')) return true;
+  return false;
+}
+
+String _cacheControl(String path) {
+  if (path.endsWith('index.html') || path.isEmpty) {
+    // 页面本身不能长缓存；给 CDN 留 60 秒边缓存，发版后最多延迟 1 分钟
+    return 'public, max-age=0, s-maxage=60, must-revalidate';
+  }
+  return _isImmutable(path)
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=3600';
 }
 
 String _contentType(String p) {
