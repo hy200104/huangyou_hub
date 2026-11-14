@@ -1,6 +1,19 @@
+# 构建产物与缓存
 .toolchain/
 .home/
+**/.dart_tool/
 webapp/node_modules/
 webapp/dist/
+**/build/
 *.log
+
+# 数据与备份（含用户数据，绝不入库）
+data/
+*.db
+*.db-journal
+*.db.gz
+*.sqlite
+docs/*.tar.gz
+
+# 系统文件
 .DS_Store
