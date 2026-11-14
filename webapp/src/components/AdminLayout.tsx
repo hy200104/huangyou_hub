@@ -8,10 +8,10 @@ import { backendAuth } from '../services/backend'
 
 const ITEMS = [
   { to: '/admin', label: '数据看板', icon: LayoutDashboard, exact: true },
+  { to: '/admin/dayclose', label: '日结对账', icon: Wallet2 },
   { to: '/admin/member', label: '会员充值后台管理', icon: Wallet },
   { to: '/admin/studio', label: '影棚预约后台管理', icon: Aperture },
   { to: '/admin/photo-event', label: '正片/场照后台管理', icon: CalendarClock },
-  { to: '/admin/dayclose', label: '日结对账', icon: Wallet2 },
   { to: '/admin/promotion', label: '充值活动', icon: Megaphone },
   { to: '/admin/user', label: '用户管理', icon: Users },
   { to: '/admin/settings', label: '系统设置', icon: Settings },
