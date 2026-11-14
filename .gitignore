@@ -20,3 +20,6 @@ docs/*.tar.gz
 
 # 华为字体（15MB，体积大；用 scripts/fetch-fonts.cjs 重新获取）
 webapp/public/fonts/
+
+# Python 本地依赖（图标生成用，不进仓库）
+.pylib/
