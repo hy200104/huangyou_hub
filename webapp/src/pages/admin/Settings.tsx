@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
 import { backendConfig, backendStaff, backendUploads } from '../../services/backend'
 import { Button, Empty, Field, Input, Tag } from '../../components/ui'
 import { Modal } from '../../components/Modal'
@@ -15,6 +15,12 @@ export default function Settings() {
   const [qrWechat, setQrWechat] = useState<string | null>(null)
   const [qrAlipay, setQrAlipay] = useState<string | null>(null)
   const [payNotice, setPayNotice] = useState('')
+  // 门店信息（首页地址与腾讯地图导航用）
+  const [shopName, setShopName] = useState('')
+  const [shopAddress, setShopAddress] = useState('')
+  const [shopLat, setShopLat] = useState('')
+  const [shopLng, setShopLng] = useState('')
+  const [shopPhone, setShopPhone] = useState('')
   const [uploadingQr, setUploadingQr] = useState('')
 
   // 后台账号（白名单）
@@ -43,6 +49,11 @@ export default function Settings() {
         setQrWechat(c.payQrWechat)
         setQrAlipay(c.payQrAlipay)
         setPayNotice(c.payNotice ?? '')
+        setShopName(c.shopName ?? '')
+        setShopAddress(c.shopAddress ?? '')
+        setShopLat(c.shopLat ?? '')
+        setShopLng(c.shopLng ?? '')
+        setShopPhone(c.shopPhone ?? '')
       })
       .catch(() => {})
   }, [])
@@ -118,6 +129,54 @@ export default function Settings() {
             </table>
           </div>
         )}
+      </div>
+
+      {/* ---------- 门店信息 ---------- */}
+      <div className="card card-pad">
+        <div className="h3 row" style={{ gap: 8 }}>
+          <MapPin size={16} /> 门店信息（首页地址 + 腾讯地图导航）
+        </div>
+        <p className="sub mb12">
+          填了地址和经纬度后，首页会显示地址卡片和「驾车导航 / 步行导航」按钮，点击直接打开腾讯地图。
+        </p>
+        <Field label="门店名称">
+          <Input value={shopName} onChange={setShopName} placeholder="如 尘光映画摄影工作室" />
+        </Field>
+        <Field label="门店地址" hint="越详细越好，会显示在首页并可被地图搜索">
+          <Input value={shopAddress} onChange={setShopAddress} placeholder="如 河南省南阳市宛城区 XX 路 XX 号 X 楼" />
+        </Field>
+        <div className="form-2col">
+          <Field label="纬度（latitude）" hint="腾讯地图里长按店铺位置可复制坐标">
+            <Input value={shopLat} onChange={setShopLat} placeholder="如 32.990" />
+          </Field>
+          <Field label="经度（longitude）">
+            <Input value={shopLng} onChange={setShopLng} placeholder="如 112.530" />
+          </Field>
+        </div>
+        <Field label="联系电话（可选）" hint="首页显示为可拨打按钮">
+          <Input value={shopPhone} onChange={setShopPhone} placeholder="如 13800000000" />
+        </Field>
+        <Button size="sm" onClick={async () => {
+          const lat = shopLat.trim(); const lng = shopLng.trim()
+          if ((lat && !/^-?\d+(\.\d+)?$/.test(lat)) || (lng && !/^-?\d+(\.\d+)?$/.test(lng))) {
+            toast.push('经纬度必须是数字，例如 32.990', 'err'); return
+          }
+          try {
+            await backendConfig.save({
+              shopName: shopName.trim(),
+              shopAddress: shopAddress.trim(),
+              shopLat: lat,
+              shopLng: lng,
+              shopPhone: shopPhone.trim(),
+            })
+            toast.push('门店信息已保存')
+          } catch (e) {
+            toast.push((e as Error).message, 'err')
+          }
+        }}>保存门店信息</Button>
+        <div className="note mt12">
+          怎么拿经纬度：打开腾讯地图 → 找到店铺位置 → 长按出现大头针 → 点「复制坐标」，粘贴到这里（先纬度后经度，逗号分隔的通常是「纬度,经度」）。
+        </div>
       </div>
 
       {/* ---------- 收款码 ---------- */}

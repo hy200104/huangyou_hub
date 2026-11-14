@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { backendPromotions, type BackendPromotion } from '../services/backend'
-import { Aperture, ArrowRight, Camera, CalendarClock, Megaphone, Sparkles, Wallet } from 'lucide-react'
+import { backendConfig, backendPromotions, type BackendPromotion } from '../services/backend'
+import { Aperture, ArrowRight, Camera, CalendarClock, MapPin, Megaphone, Navigation, Phone, Sparkles, Wallet } from 'lucide-react'
 
 const MODULES = [
   {
@@ -28,10 +28,38 @@ const MODULES = [
 
 export default function Home() {
   const [promos, setPromos] = useState<BackendPromotion[] | null>(null)
+  const [shop, setShop] = useState<{
+    name: string; address: string; lat: string; lng: string; phone: string
+  } | null>(null)
 
   useEffect(() => {
     backendPromotions.list().then(setPromos).catch(() => setPromos([]))
+    backendConfig.public()
+      .then((c) => setShop({
+        name: c.shopName || '尘光映画摄影工作室',
+        address: c.shopAddress || '',
+        lat: c.shopLat || '',
+        lng: c.shopLng || '',
+        phone: c.shopPhone || '',
+      }))
+      .catch(() => setShop(null))
   }, [])
+
+  // 腾讯地图 URI：免 key，手机端会直接唤起 App
+  const navUrl = (type: 'drive' | 'walk') => {
+    if (!shop?.lat || !shop?.lng) return ''
+    const q = new URLSearchParams({
+      type,
+      to: shop.name,
+      tocoord: `${shop.lat},${shop.lng}`,
+    })
+    return `https://apis.map.qq.com/uri/v1/routeplan?${q.toString()}`
+  }
+  const mapUrl = shop?.lat && shop?.lng
+    ? `https://apis.map.qq.com/uri/v1/marker?${new URLSearchParams({
+        marker: `coord:${shop.lat},${shop.lng};title:${shop.name};addr:${shop.address}`,
+      }).toString()}`
+    : ''
 
   return (
     <div className="page">
@@ -61,6 +89,53 @@ export default function Home() {
             </div>
           </Link>
         ))}
+      </div>
+
+      {/* 门店地址 + 腾讯地图导航 */}
+      <div className="card card-pad mt24">
+        <div className="row-between mb12" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div className="h2 serif mb0 row" style={{ gap: 8 }}>
+            <MapPin size={17} className="gold" /> 门店地址
+          </div>
+          {shop?.phone && (
+            <a href={`tel:${shop.phone}`} className="btn btn-ghost btn-sm">
+              <Phone size={14} /> {shop.phone}
+            </a>
+          )}
+        </div>
+
+        {!shop ? (
+          <div className="sk" style={{ height: 60, borderRadius: 12 }} />
+        ) : shop.address ? (
+          <>
+            <div style={{ fontSize: 15, lineHeight: 1.7 }}>{shop.address}</div>
+            <div className="muted fs12 mt8">{shop.name}</div>
+            <div className="row mt16" style={{ gap: 10, flexWrap: 'wrap' }}>
+              {mapUrl && (
+                <a className="btn btn-ghost btn-sm" href={mapUrl} target="_blank" rel="noreferrer">
+                  <MapPin size={14} /> 在地图中查看
+                </a>
+              )}
+              {navUrl('drive') && (
+                <a className="btn btn-primary btn-sm" href={navUrl('drive')} target="_blank" rel="noreferrer">
+                  <Navigation size={14} /> 驾车导航
+                </a>
+              )}
+              {navUrl('walk') && (
+                <a className="btn btn-ghost btn-sm" href={navUrl('walk')} target="_blank" rel="noreferrer">
+                  <Navigation size={14} /> 步行导航
+                </a>
+              )}
+            </div>
+            {(!shop.lat || !shop.lng) && (
+              <div className="muted fs12 mt12">导航按钮需要门店坐标，请到后台「系统设置 → 门店信息」填写。</div>
+            )}
+          </>
+        ) : (
+          <div className="muted fs13">
+            门店地址还没填写，请到后台「系统设置 → 门店信息」设置。
+          </div>
+        )}
       </div>
 
       {/* 充值活动：内容由后台维护，没有活动时给默认提醒 */}

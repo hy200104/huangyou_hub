@@ -24,6 +24,11 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       'shopName': configOf(db, 'shop_name') ?? '',
       'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 8000,
       'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
+      'shopName': configOf(db, 'shop_name') ?? '',
+      'shopAddress': configOf(db, 'shop_address') ?? '',
+      'shopLat': configOf(db, 'shop_lat') ?? '',
+      'shopLng': configOf(db, 'shop_lng') ?? '',
+      'shopPhone': configOf(db, 'shop_phone') ?? '',
       'payQrWechat': _qrUrl('pay_qr_wechat'),
       'payQrAlipay': _qrUrl('pay_qr_alipay'),
       'payNotice': configOf(db, 'pay_notice') ?? '',
@@ -44,6 +49,11 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       'payQrWechat': _qrUrl('pay_qr_wechat'),
       'payQrAlipay': _qrUrl('pay_qr_alipay'),
       'payNotice': configOf(db, 'pay_notice') ?? '',
+      'shopName': configOf(db, 'shop_name') ?? '',
+      'shopAddress': configOf(db, 'shop_address') ?? '',
+      'shopLat': configOf(db, 'shop_lat') ?? '',
+      'shopLng': configOf(db, 'shop_lng') ?? '',
+      'shopPhone': configOf(db, 'shop_phone') ?? '',
     });
   });
 
@@ -68,6 +78,19 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       if (v.isNotEmpty) put('photo_service_name', v);
     }
 
+    for (final key in ['shopName', 'shopAddress', 'shopLat', 'shopLng', 'shopPhone']) {
+      if (!f.containsKey(key)) continue;
+      final raw = (f[key] ?? '').trim();
+      final cfgKey = switch (key) {
+        'shopName' => 'shop_name',
+        'shopAddress' => 'shop_address',
+        'shopLat' => 'shop_lat',
+        'shopLng' => 'shop_lng',
+        _ => 'shop_phone',
+      };
+      put(cfgKey, raw);
+    }
+
     if (f.containsKey('payNotice')) {
       put('pay_notice', (f['payNotice'] ?? '').trim());
     }
@@ -89,6 +112,11 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       'turnstileSecretSet': s2.isNotEmpty,
       'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 8000,
       'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
+      'shopName': configOf(db, 'shop_name') ?? '',
+      'shopAddress': configOf(db, 'shop_address') ?? '',
+      'shopLat': configOf(db, 'shop_lat') ?? '',
+      'shopLng': configOf(db, 'shop_lng') ?? '',
+      'shopPhone': configOf(db, 'shop_phone') ?? '',
     });
   });
 

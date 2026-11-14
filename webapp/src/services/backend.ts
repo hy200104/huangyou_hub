@@ -202,14 +202,17 @@ export const backendConfig = {
     turnstileSiteKey: string; shopName: string
     photoPriceCents: number; photoServiceName: string
     payQrWechat: string | null; payQrAlipay: string | null; payNotice: string
+    shopAddress: string; shopLat: string; shopLng: string; shopPhone: string
   }>('/api/v1/public/config'),
   admin: () => call<{
     turnstileSiteKey: string; turnstileSecretSet: boolean
     photoPriceCents: number; photoServiceName: string
     payQrWechat: string | null; payQrAlipay: string | null; payNotice: string
+    shopName: string; shopAddress: string; shopLat: string; shopLng: string; shopPhone: string
   }>('/api/v1/admin/config'),
   save: (f: {
     photoPriceCents?: number; photoServiceName?: string
+    shopName?: string; shopAddress?: string; shopLat?: string; shopLng?: string; shopPhone?: string
     payNotice?: string
     turnstileSiteKey?: string; turnstileSecret?: string; disable?: string
   }) =>
