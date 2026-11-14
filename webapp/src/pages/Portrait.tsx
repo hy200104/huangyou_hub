@@ -21,7 +21,7 @@ const PHONE_RE = /^1[3-9]\d{9}$/
 
 export default function Portrait() {
   const toast = useToast()
-  const [priceCents, setPriceCents] = useState(80000)
+  const [unitCents, setUnitCents] = useState(8000)
   const [serviceName, setServiceName] = useState('正片拍摄')
   const [form, setForm] = useState({
     date: ymd(addDays(3)),
@@ -29,7 +29,7 @@ export default function Portrait() {
     theme: '',
     scene: 'indoor' as PhotoShootBooking['scene'],
     costume: '',
-    referenceUrl: '',
+    hours: '2',
     contactName: '',
     phone: '',
     wechat: '',
@@ -41,18 +41,23 @@ export default function Portrait() {
   useEffect(() => {
     backendConfig.public()
       .then((c) => {
-        setPriceCents(c.photoPriceCents ?? 8000)
+        setUnitCents(c.photoPriceCents ?? 8000)
         setServiceName(c.photoServiceName || '正片拍摄')
       })
       .catch(() => {})
   }, [])
 
+  const hours = Number(form.hours) || 0
+  const amount = (unitCents * hours) / 100
+
   const validate = () => {
     const e: Record<string, string> = {}
     if (!form.theme.trim()) e.theme = '请填写拍摄主题'
-    if (!form.contactName.trim()) e.contactName = '请填写联系人'
+    if (!form.contactName.trim()) e.contactName = '请填写 CN'
     if (!PHONE_RE.test(form.phone)) e.phone = '手机号格式不正确'
     if (!form.date) e.date = '请选择日期'
+    if (!(hours >= 1 && hours <= 12)) e.hours = '时长需在 1–12 小时之间'
+    if (!form.wechat.trim()) e.wechat = '请填写 QQ'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -64,14 +69,14 @@ export default function Portrait() {
       const r = await backendTrack2.createPhotoOrder({
         customerName: form.contactName, phone: form.phone, wechat: form.wechat,
         theme: form.theme, scene: form.scene, date: form.date, period: form.period,
-        costume: form.costume, referenceUrl: form.referenceUrl,
+        costume: form.costume, hours,
       })
       setDone({
         id: r.id, orderNo: r.orderNo,
         serviceName,
         userId: '', contactName: form.contactName, phone: form.phone, wechat: form.wechat,
         theme: form.theme, scene: form.scene, date: form.date, period: form.period,
-        costume: form.costume, referenceUrl: form.referenceUrl,
+        costume: form.costume, referenceUrl: '',
         amount: r.amountCents / 100, payMethod: 'online', status: 'pending',
         adminRemark: '', createdAt: new Date().toISOString(),
       })
@@ -101,7 +106,7 @@ export default function Portrait() {
           </div>
           <div className="row mt16" style={{ justifyContent: 'center' }}>
             <Link to="/lookup" className="btn btn-ghost">查询订单</Link>
-            <Button onClick={() => { setDone(null); setForm({ ...form, theme: '', costume: '', referenceUrl: '' }) }}>
+            <Button onClick={() => { setDone(null); setForm({ ...form, theme: '', costume: '' }) }}>
               再预约一单
             </Button>
           </div>
@@ -116,15 +121,25 @@ export default function Portrait() {
       <p className="sub mb16">选好服务、填好需求，我们安排摄影师上门/到店拍摄。</p>
 
       <div className="card card-pad">
-        <div className="h3">选择拍摄服务</div>
+        <div className="h3">拍摄时长与价格</div>
         <div className="pkg on" style={{ padding: 16, textAlign: 'left' }}>
           <div className="row-between">
             <b>{serviceName}</b>
-            <span className="gold">¥{(priceCents / 100).toFixed(0)}</span>
+            <span className="gold">¥{(unitCents / 100).toFixed(0)} / 小时</span>
           </div>
-          <div className="muted fs12 mt8">一口价 · 含妆造与后期</div>
+          <div className="form-2col mt12">
+            <Field label="拍摄时长（小时）" required error={errors.hours}>
+              <Input type="number" min={1} value={form.hours} error={!!errors.hours}
+                onChange={(v) => setForm({ ...form, hours: v })} />
+            </Field>
+            <Field label="合计">
+              <div className="gold" style={{ fontSize: 22, fontWeight: 600, paddingTop: 6 }}>
+                ¥{amount.toFixed(0)}
+              </div>
+            </Field>
+          </div>
+          <div className="muted fs12 mt8">价格 = 单价 ¥{(unitCents / 100).toFixed(0)} × {hours} 小时 · 含妆造与后期</div>
         </div>
-
       </div>
 
       <div className="card card-pad mt16">
@@ -153,25 +168,23 @@ export default function Portrait() {
           <Field label="服装 / 角色">
             <Input value={form.costume} onChange={(v) => setForm({ ...form, costume: v })} placeholder="如：风衣 / 自备" />
           </Field>
-          <Field label="参考样片链接">
-            <Input value={form.referenceUrl} onChange={(v) => setForm({ ...form, referenceUrl: v })} placeholder="可选" />
-          </Field>
         </div>
       </div>
 
       <div className="card card-pad mt16">
         <div className="h3">联系方式</div>
         <div className="form-2col" >
-          <Field label="联系人" required error={errors.contactName}>
+          <Field label="CN" required error={errors.contactName} hint="你的称呼 / 圈名">
             <Input value={form.contactName} error={!!errors.contactName}
-              onChange={(v) => setForm({ ...form, contactName: v })} placeholder="怎么称呼你" />
+              onChange={(v) => setForm({ ...form, contactName: v })} placeholder="" />
           </Field>
           <Field label="手机号" required error={errors.phone}>
             <Input value={form.phone} error={!!errors.phone} maxLength={11}
               onChange={(v) => setForm({ ...form, phone: v })} placeholder="11 位手机号" />
           </Field>
-          <Field label="微信 / QQ">
-            <Input value={form.wechat} onChange={(v) => setForm({ ...form, wechat: v })} placeholder="可选" />
+          <Field label="QQ" required error={errors.wechat}>
+            <Input value={form.wechat} error={!!errors.wechat}
+              onChange={(v) => setForm({ ...form, wechat: v })} placeholder="" />
           </Field>
         </div>
         <Button block loading={submitting} onClick={submit}>提交预约</Button>

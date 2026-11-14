@@ -156,7 +156,7 @@ void main() {
       });
 
       // 正片
-      await post('/api/v1/track2/photo-orders', { 'customerName': '林小满', 'phone': '13800001234',
+      await post('/api/v1/track2/photo-orders', { 'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
         'theme': '秋日',
       });
 
@@ -182,7 +182,7 @@ void main() {
     test('看不到别人的订单', () async {
       await post('/api/v1/members/$memberId/pin', {'pin': '3721'}, cookie: staffCookie);
       final cookie = await loginCookie('13800001234', '3721');
-      await post('/api/v1/track2/photo-orders', { 'customerName': '别人', 'phone': '13900001111',
+      await post('/api/v1/track2/photo-orders', { 'customerName': '别人', 'wechat': '123456789', 'phone': '13900001111',
       });
       final d = body(await (await get('/api/v1/member/bookings', cookie: cookie)).readAsString())['data'];
       expect((d['photo'] as List).length, 0);

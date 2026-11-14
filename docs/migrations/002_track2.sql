@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS photo_order (
     shoot_date     TEXT,
     period         TEXT CHECK (period IN ('morning','afternoon','evening')),
     costume        TEXT,
+    hours          INTEGER NOT NULL DEFAULT 2,
     reference_url  TEXT,
     amount_cents   INTEGER NOT NULL,
     status         TEXT NOT NULL DEFAULT 'pending'

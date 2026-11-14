@@ -442,8 +442,11 @@ export const backendTrack2 = {
   createPhotoOrder: (f: {
     customerName: string; phone: string
     theme: string; scene: string; date: string; period: string
-    costume: string; referenceUrl: string; wechat: string
-  }) => post<{ id: string; orderNo: string; amountCents: number }>('/api/v1/track2/photo-orders', f),
+    costume: string; hours: number; wechat: string
+  }) => post<{
+    id: string; orderNo: string; amountCents: number
+    hours: number; unitPriceCents: number
+  }>('/api/v1/track2/photo-orders', f),
 
   createEventOrder: (f: {
     slotId: string; customerName: string; phone: string

@@ -46,7 +46,7 @@ void main() {
   });
 
   group('正片下单', () {
-    test('下单成功并写入独立收款流水（金额取正片默认价）', () async {
+    test('下单成功并写入独立收款流水（单价 × 小时）', () async {
       final r = await post('/api/v1/track2/photo-orders', {
         'customerName': '林小满', 'phone': '13800001234',
         'theme': '秋日胶片', 'scene': 'outdoor', 'date': '2025-04-01', 'period': 'afternoon',
@@ -54,17 +54,17 @@ void main() {
       });
       expect(r.statusCode, 200);
       final d = body(await r.readAsString())['data'];
-      expect(d['amountCents'], 8000, reason: '正片默认价 ¥80');
+      expect(d['amountCents'], 16000, reason: '¥80/小时 × 2 小时');
       expect(d['orderNo'], startsWith('PH'));
 
       final pay = db.select('SELECT * FROM track2_payment').single;
       expect(pay['order_kind'], 'photo');
-      expect(pay['amount_cents'], 8000);
+      expect(pay['amount_cents'], 16000);
     });
 
     test('手机号不合法 → 400', () async {
       final r = await post('/api/v1/track2/photo-orders', {
-        'customerName': 'x', 'phone': '123',
+        'customerName': 'x', 'wechat': '123456789', 'phone': '123',
       });
       expect(r.statusCode, 400);
       expect(db.select('SELECT COUNT(*) AS c FROM photo_order').first['c'], 0);
@@ -118,7 +118,7 @@ void main() {
 
       // 轨道二下单
       await post('/api/v1/track2/photo-orders', {
-        'customerName': '林小满', 'phone': '13800001234',
+        'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
       });
 
       final studioCash = db.select(
@@ -137,7 +137,7 @@ void main() {
   group('独立统计', () {
     test('轨道二概览只统计自己的单据', () async {
       await post('/api/v1/track2/photo-orders', {
-        'customerName': '林小满', 'phone': '13800001234',
+        'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
       });
       await post('/api/v1/track2/event-orders', {
         'slotId': 'ev1s1', 'customerName': '苏禾', 'phone': '13700003333',

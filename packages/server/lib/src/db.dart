@@ -101,6 +101,8 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'member', 'pin_plain', 'TEXT');
   // 后台白名单登录：账号 + 密码
   _ensureColumn(db, 'staff', 'login_name', 'TEXT');
+  // 正片按小时计价
+  _ensureColumn(db, 'photo_order', 'hours', 'INTEGER NOT NULL DEFAULT 2');
   // 影棚预约的支付方式：在线支付 / 会员卡
   _ensureColumn(db, 'booking', 'pay_method', "TEXT NOT NULL DEFAULT 'online'");
   _dropServiceItemFk(db);

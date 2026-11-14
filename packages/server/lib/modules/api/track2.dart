@@ -138,32 +138,42 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('bad_phone', '手机号格式不正确');
     }
     if (name.isEmpty) return _fail('bad_name', '请填写联系人');
-    // 正片统一价，在后台「系统设置」里改
-    final priceCents = _i(
+    // 正片按小时计价：单价（默认 ¥80/小时）× 小时数
+    final unitCents = _i(
       configOf(db, 'photo_price_cents')?.trim().isNotEmpty == true
           ? int.tryParse(configOf(db, 'photo_price_cents')!.trim())
           : 8000,
     );
-    if (priceCents <= 0) {
-      return _fail('no_price', '正片价格还没设置，请先到后台设置', status: 409);
+    if (unitCents <= 0) {
+      return _fail('no_price', '正片单价还没设置，请先到后台设置', status: 409);
     }
+    final hours = int.tryParse((f['hours'] ?? '2').trim()) ?? 0;
+    if (hours < 1 || hours > 12) {
+      return _fail('bad_hours', '拍摄时长需在 1–12 小时之间');
+    }
+    final priceCents = unitCents * hours;
+    final qq = (f['wechat'] ?? '').trim();
+    if (qq.isEmpty) return _fail('bad_qq', '请填写 QQ');
 
     final id = 'po${DateTime.now().microsecondsSinceEpoch}';
     final no = orderNo('PH');
     final amount = priceCents;
     db.execute(
       'INSERT INTO photo_order (id, order_no, store_id, service_name, '
-      'customer_name, phone, wechat, theme, scene, shoot_date, period, costume, reference_url, '
+      'customer_name, phone, wechat, theme, scene, shoot_date, period, costume, hours, '
       'amount_cents, status, created_at, updated_at) '
       'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         id, no, storeId, _s(configOf(db, 'photo_service_name') ?? '正片拍摄'),
-        name, phone, f['wechat'], f['theme'], f['scene'], f['date'], f['period'],
-        f['costume'], f['referenceUrl'], amount, 'pending', _now(), _now(),
+        name, phone, qq, f['theme'], f['scene'], f['date'], f['period'],
+        f['costume'], hours, amount, 'pending', _now(), _now(),
       ],
     );
     recordPayment('photo', id, amount);
-    return _ok({'id': id, 'orderNo': no, 'amountCents': amount, 'status': 'pending'});
+    return _ok({
+      'id': id, 'orderNo': no, 'amountCents': amount,
+      'hours': hours, 'unitPriceCents': unitCents, 'status': 'pending',
+    });
   });
 
   router.get('/api/v1/track2/photo-orders', (Request req) {
@@ -195,6 +205,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'id': r['id'],
           'orderNo': r['order_no'],
           'serviceName': _s(r['service_name']),
+          'hours': _i(r['hours']),
 
           'customerName': r['customer_name'],
           'phone': r['phone'],
