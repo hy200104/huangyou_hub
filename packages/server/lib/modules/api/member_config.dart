@@ -21,7 +21,6 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
   router.get('/api/v1/public/config', (Request req) {
     return ok({
       'turnstileSiteKey': configOf(db, 'turnstile_site_key') ?? '',
-      'shopName': configOf(db, 'shop_name') ?? '',
       'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 8000,
       'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
       'shopName': configOf(db, 'shop_name') ?? '',

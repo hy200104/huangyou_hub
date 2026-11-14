@@ -60,6 +60,10 @@ export default function Home() {
         marker: `coord:${shop.lat},${shop.lng};title:${shop.name};addr:${shop.address}`,
       }).toString()}`
     : ''
+  // 没有坐标时退化成「按名称搜索」，同样打开腾讯地图
+  const searchUrl = shop
+    ? `https://map.qq.com/search?keyword=${encodeURIComponent(shop.address || shop.name)}`
+    : ''
 
   return (
     <div className="page">
@@ -111,9 +115,13 @@ export default function Home() {
             <div style={{ fontSize: 15, lineHeight: 1.7 }}>{shop.address}</div>
             <div className="muted fs12 mt8">{shop.name}</div>
             <div className="row mt16" style={{ gap: 10, flexWrap: 'wrap' }}>
-              {mapUrl && (
+              {mapUrl ? (
                 <a className="btn btn-ghost btn-sm" href={mapUrl} target="_blank" rel="noreferrer">
                   <MapPin size={14} /> 在地图中查看
+                </a>
+              ) : searchUrl && (
+                <a className="btn btn-ghost btn-sm" href={searchUrl} target="_blank" rel="noreferrer">
+                  <MapPin size={14} /> 在腾讯地图中搜索
                 </a>
               )}
               {navUrl('drive') && (
