@@ -32,11 +32,6 @@ https://huangyou.win              ← 主地址
 https://www.huangyou.win          ← 同上（www 别名）
 ```
 
-```
-https://huangyou.win              ← 主地址
-https://www.huangyou.win
-```
-
 - 域名：`huangyou.win`（Cloudflare 托管，active）
 - 隧道 ID：`47d07716-3fc1-48de-8a1e-e41c1b05543a`（命名隧道 `studio`）
 - 证书：Cloudflare 自动签发并续期
