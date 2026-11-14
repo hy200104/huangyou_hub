@@ -1,67 +1,28 @@
 import 'dart:convert';
-
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
-import 'package:sqlite3/sqlite3.dart';
 import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
-import '../../core/http.dart';
-import '../../src/auth.dart';
 import '../../core/rate_limit.dart';
 import '../../core/turnstile.dart';
+import '../../src/auth.dart';
+import '../../core/http.dart';
+import 'member_common.dart';
 
-/// 会员充值 + 手工调次数的 JSON 接口。
-///
-/// 充值走 domain 的 `repo.recharge`（生成批次、写流水、记收款），不重写规则；
-/// 手工调账属于纠错/补发，单独立一个批次或按先到期先扣，并强制写 card_txn 与审计。
-String? _qrUrl(Database db, String key) {
-  final v = configOf(db, key);
-  if (v == null || v.trim().isEmpty) return null;
-  return '/uploads/${v.trim()}';
-}
-
-void mountMemberOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
+/// 会员充值：生成批次、真实收款订单、确认到账、充值记录
+void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessions}) {
   final db = ctx.db;
-  final store = sessions ?? SessionStore(db);
   final storeId = ctx.storeId;
 
-  String? staffOf(Request req) => store.validate(tokenFromCookies(req.headers['cookie']));
-  String nowStr() => DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
-
-  Response fail(String code, String msg, {int status = 400}) => Response(
-        status,
-        body: jsonEncode({'ok': false, 'error': {'code': code, 'message': msg}}),
-        headers: {'content-type': 'application/json; charset=utf-8'},
-      );
-  int _int(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
-
-  Response ok(Object? data) => Response.ok(
-        jsonEncode({'ok': true, 'data': data}),
-        headers: {'content-type': 'application/json; charset=utf-8'},
-      );
-
-  int cardTimes(String memberId) {
-    final r = db.select('SELECT times_balance FROM member_card WHERE member_id=?', [memberId]);
-    return r.isEmpty ? 0 : (r.first['times_balance'] as int);
-  }
-
-  // ---------------- 充值套餐 ----------------
-  router.get('/api/v1/recharge-plans', (Request req) {
-    final rows = db.select(
-      'SELECT * FROM recharge_plan WHERE store_id=? AND active=1 ORDER BY sort_no',
-      [storeId],
-    );
-    return ok(rows
-        .map((p) => {
-              'id': p['id'],
-              'name': p['name'],
-              'payCents': p['pay_cents'],
-              'totalTimes': p['total_times'],
-              'expiryMonths': p['expiry_months'],
-            })
-        .toList());
-  });
+  final a = MemberApi(ctx, sessions: sessions);
+  Response ok(Object? d) => a.ok(d);
+  Response fail(String code, String msg, {int status = 400}) => a.fail(code, msg, status: status);
+  String? staffOf(Request req) => a.staffOf(req);
+  String nowStr() => a.nowStr();
+  int _int(Object? v) => a.intOf(v);
+  int cardTimes(String memberId) => a.cardTimes(memberId);
+  String? _qrUrl(String key) => a.qrUrl(key);
 
   // ---------------- 会员充值（生成批次） ----------------
   router.post('/api/v1/members/<id>/recharge', (Request req, String id) async {
@@ -130,20 +91,6 @@ void mountMemberOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) 
     }
   });
 
-  // ---------------- 前端需要的公开配置 ----------------
-  router.get('/api/v1/public/config', (Request req) {
-    return ok({
-      'turnstileSiteKey': configOf(db, 'turnstile_site_key') ?? '',
-      'shopName': configOf(db, 'shop_name') ?? '',
-      'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 80000,
-      'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
-      'payQrWechat': _qrUrl(db, 'pay_qr_wechat'),
-      'payQrAlipay': _qrUrl(db, 'pay_qr_alipay'),
-      'payNotice': configOf(db, 'pay_notice') ?? '',
-    });
-  });
-
-
   // ---------------- 真实收款：先出充值订单，到账后再开通 ----------------
   //
   // 没有商户号时唯一合规做法：顾客扫码付到店家的微信/支付宝，
@@ -199,8 +146,8 @@ void mountMemberOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) 
         'confirmCode': d['confirm_code'],
         'status': d['status'],
         'reused': true,
-        'qrWechat': _qrUrl(db, 'pay_qr_wechat'),
-        'qrAlipay': _qrUrl(db, 'pay_qr_alipay'),
+        'qrWechat': _qrUrl('pay_qr_wechat'),
+        'qrAlipay': _qrUrl('pay_qr_alipay'),
         'payNotice': configOf(db, 'pay_notice') ?? '',
       });
     }
@@ -253,8 +200,8 @@ void mountMemberOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) 
       'confirmCode': code,
       'status': 'pending',
       'reused': false,
-      'qrWechat': _qrUrl(db, 'pay_qr_wechat'),
-      'qrAlipay': _qrUrl(db, 'pay_qr_alipay'),
+      'qrWechat': _qrUrl('pay_qr_wechat'),
+      'qrAlipay': _qrUrl('pay_qr_alipay'),
       'payNotice': configOf(db, 'pay_notice') ?? '',
     });
   });
@@ -415,67 +362,6 @@ void mountMemberOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) 
       [nowStr(), staff, (f['reason'] ?? '顾客未付款').trim(), id],
     );
     return ok({'id': id, 'status': 'revoked'});
-  });
-
-  // ---------------- 后台：Turnstile 密钥配置 ----------------
-  router.get('/api/v1/admin/config', (Request req) {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final secret = configOf(db, 'turnstile_secret') ?? '';
-    return ok({
-      'turnstileSiteKey': configOf(db, 'turnstile_site_key') ?? '',
-      // 不回传明文密钥，只告诉前端配没配
-      'turnstileSecretSet': secret.isNotEmpty,
-      'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 80000,
-      'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
-      'payQrWechat': _qrUrl(db, 'pay_qr_wechat'),
-      'payQrAlipay': _qrUrl(db, 'pay_qr_alipay'),
-      'payNotice': configOf(db, 'pay_notice') ?? '',
-    });
-  });
-
-  router.post('/api/v1/admin/config', (Request req) async {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final f = await readForm(req);
-    void put(String key, String? value) {
-      if (value == null) return;
-      db.execute(
-        'INSERT INTO app_config (key, value, updated_at) VALUES (?,?,?) '
-        'ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
-        [key, value, nowStr()],
-      );
-    }
-
-    if (f.containsKey('photoPriceCents')) {
-      final v = int.tryParse((f['photoPriceCents'] ?? '').trim());
-      if (v != null && v > 0) put('photo_price_cents', '$v');
-    }
-    if (f.containsKey('photoServiceName')) {
-      final v = (f['photoServiceName'] ?? '').trim();
-      if (v.isNotEmpty) put('photo_service_name', v);
-    }
-
-    if (f.containsKey('payNotice')) {
-      put('pay_notice', (f['payNotice'] ?? '').trim());
-    }
-
-    if (f.containsKey('turnstileSiteKey')) {
-      put('turnstile_site_key', (f['turnstileSiteKey'] ?? '').trim());
-    }
-    final secret = (f['turnstileSecret'] ?? '').trim();
-    if (secret.isNotEmpty) put('turnstile_secret', secret);
-
-    // 允许一键关闭
-    if ((f['disable'] ?? '') == '1') {
-      put('turnstile_secret', '');
-    }
-
-    final s2 = configOf(db, 'turnstile_secret') ?? '';
-    return ok({
-      'turnstileSiteKey': configOf(db, 'turnstile_site_key') ?? '',
-      'turnstileSecretSet': s2.isNotEmpty,
-      'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 80000,
-      'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
-    });
   });
 
   // ---------------- 自助充值：手机号即注册 ----------------
@@ -671,185 +557,4 @@ void mountMemberOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) 
     });
   });
 
-  // ---------------- 充值套餐管理 ----------------
-  router.get('/api/v1/admin/plans', (Request req) {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final rows = db.select(
-      'SELECT * FROM recharge_plan WHERE store_id=? ORDER BY sort_no', [storeId],
-    );
-    return ok(rows.map((p) => {
-      'id': p['id'],
-      'name': p['name'],
-      'payCents': _int(p['pay_cents']),
-      'totalTimes': _int(p['total_times']),
-      'expiryMonths': _int(p['expiry_months']),
-      'active': _int(p['active']) == 1,
-    }).toList());
-  });
-
-  router.post('/api/v1/admin/plans', (Request req) async {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final f = await readForm(req);
-    final name = (f['name'] ?? '').trim();
-    final payCents = (double.tryParse(f['pay'] ?? '') ?? 0) * 100;
-    final times = int.tryParse(f['times'] ?? '') ?? 0;
-    final months = int.tryParse(f['months'] ?? '') ?? 12;
-    if (name.isEmpty) return fail('bad_name', '请填写套餐名称');
-    if (payCents <= 0) return fail('bad_pay', '金额必须大于 0');
-    if (times <= 0) return fail('bad_times', '次数必须大于 0');
-
-    final id = (f['id'] ?? '').trim();
-    if (id.isEmpty) {
-      final newId = 'plan${DateTime.now().microsecondsSinceEpoch}';
-      final sort = ((db.select(
-        'SELECT COALESCE(MAX(sort_no),0) AS m FROM recharge_plan WHERE store_id=?', [storeId],
-      ).first['m'] as int?) ?? 0) + 1;
-      db.execute(
-        'INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, '
-        'expiry_months, active, sort_no, created_at) VALUES (?,?,?,?,?,?,1,?,?)',
-        [newId, storeId, name, payCents.round(), times, months, sort, nowStr()],
-      );
-      return ok({'id': newId});
-    }
-    final exists = db.select('SELECT id FROM recharge_plan WHERE id=? AND store_id=?', [id, storeId]);
-    if (exists.isEmpty) return fail('not_found', '套餐不存在', status: 404);
-    db.execute(
-      'UPDATE recharge_plan SET name=?, pay_cents=?, total_times=?, expiry_months=? WHERE id=?',
-      [name, payCents.round(), times, months, id],
-    );
-    return ok({'id': id});
-  });
-
-  router.post('/api/v1/admin/plans/<id>/toggle', (Request req, String id) {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final rows = db.select('SELECT active FROM recharge_plan WHERE id=? AND store_id=?', [id, storeId]);
-    if (rows.isEmpty) return fail('not_found', '套餐不存在', status: 404);
-    final next = _int(rows.first['active']) == 1 ? 0 : 1;
-    db.execute('UPDATE recharge_plan SET active=? WHERE id=?', [next, id]);
-    return ok({'id': id, 'active': next == 1});
-  });
-
-  router.post('/api/v1/admin/plans/<id>/delete', (Request req, String id) {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final used = (db.select(
-      'SELECT COUNT(*) AS c FROM recharge_order WHERE plan_id=?', [id],
-    ).first['c'] as int?) ?? 0;
-    if (used > 0) {
-      return fail('has_orders', '该套餐已有 $used 笔充值记录，不能删除，请改为下架', status: 409);
-    }
-    db.execute('DELETE FROM recharge_plan WHERE id=? AND store_id=?', [id, storeId]);
-    return ok({'id': id});
-  });
-
-  // ---------------- 会员统计 ----------------
-  router.get('/api/v1/admin/member-stats', (Request req) {
-    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
-    final today = nowStr().substring(0, 10);
-    final month = today.substring(0, 7);
-    int sum(String extra, List<Object> args) => (db.select(
-      'SELECT COALESCE(SUM(pay_cents),0) AS s FROM recharge_order WHERE store_id=? '
-      "AND status='paid' $extra", [storeId, ...args],
-    ).first['s'] as int?) ?? 0;
-
-    return ok({
-      'todayAmountCents': sum('AND substr(created_at,1,10)=?', [today]),
-      'monthAmountCents': sum('AND substr(created_at,1,10) LIKE ?', ['$month%']),
-      'totalAmountCents': sum('', []),
-      'paidMembers': (db.select(
-        'SELECT COUNT(DISTINCT member_id) AS c FROM recharge_order WHERE store_id=? '
-        "AND status='paid'", [storeId],
-      ).first['c'] as int?) ?? 0,
-    });
-  });
-
-  // ---------------- 手工调整次数 ----------------
-  router.post('/api/v1/members/<id>/adjust', (Request req, String id) async {
-    final staff = staffOf(req);
-    if (staff == null) return fail('unauthorized', '未登录', status: 401);
-    final f = await readForm(req);
-
-    final delta = int.tryParse(f['delta'] ?? '');
-    final reason = (f['reason'] ?? '').trim();
-    if (delta == null || delta == 0) return fail('bad_delta', '调整次数不能为 0');
-    if (reason.isEmpty) return fail('need_reason', '必须填写调整原因（用于对账追溯）');
-
-    final member = db.select('SELECT * FROM member WHERE id=? AND store_id=?', [id, storeId]);
-    if (member.isEmpty) return fail('not_found', '会员不存在', status: 404);
-
-    final before = cardTimes(id);
-    if (before + delta < 0) {
-      return fail('insufficient', '调整后次数不能为负（当前 $before 次）', status: 409);
-    }
-
-    final ts = nowStr();
-    db.execute('BEGIN IMMEDIATE');
-    try {
-      if (delta > 0) {
-        // 补发：单独建一个批次，有效期 12 个月，避免和真实充值批次混在一起
-        final expiry = DateTime.now().add(const Duration(days: 365));
-        final batchId = 'tb${DateTime.now().microsecondsSinceEpoch}';
-        db.execute(
-          'INSERT INTO times_batch (id, member_id, recharge_order_id, total_times, '
-          'remaining_times, unit_value_cents, expiry_date, status, created_at) '
-          "VALUES (?,?,NULL,?,?,0,?,'active',?)",
-          [batchId, id, delta, delta, expiry.toIso8601String().substring(0, 10), ts],
-        );
-        db.execute('UPDATE member_card SET times_balance = times_balance + ?, updated_at=? WHERE member_id=?',
-            [delta, ts, id]);
-        db.execute(
-          'INSERT INTO card_txn (id, member_id, change_times, times_after, value_cents, '
-          'biz_type, biz_id, batch_id, operator_id, note, created_at) '
-          "VALUES (?,?,?,?,0,'adjust',NULL,?,?,?,?)",
-          ['tx${DateTime.now().microsecondsSinceEpoch}', id, delta, before + delta, batchId, staff, reason, ts],
-        );
-      } else {
-        // 扣减：按「先到期先用」扣，与核销口径保持一致
-        var need = -delta;
-        final batches = db.select(
-          "SELECT * FROM times_batch WHERE member_id=? AND status='active' AND remaining_times>0 "
-          'ORDER BY expiry_date, created_at',
-          [id],
-        );
-        for (final b in batches) {
-          if (need <= 0) break;
-          final take = (b['remaining_times'] as int) < need ? (b['remaining_times'] as int) : need;
-          final left = (b['remaining_times'] as int) - take;
-          db.execute(
-            'UPDATE times_batch SET remaining_times=?, status=? WHERE id=?',
-            [left, left == 0 ? 'exhausted' : 'active', b['id']],
-          );
-          db.execute(
-            'INSERT INTO card_txn (id, member_id, change_times, times_after, value_cents, '
-            'biz_type, biz_id, batch_id, operator_id, note, created_at) '
-            "VALUES (?,?,?,?,0,'adjust',NULL,?,?,?,?)",
-            [
-              'tx${DateTime.now().microsecondsSinceEpoch}-$take', id, -take,
-              before - take, b['id'], staff, reason, ts,
-            ],
-          );
-          need -= take;
-        }
-        db.execute('UPDATE member_card SET times_balance = times_balance + ?, updated_at=? WHERE member_id=?',
-            [delta, ts, id]);
-      }
-      db.execute('COMMIT');
-    } catch (e) {
-      db.execute('ROLLBACK');
-      return fail('adjust_failed', '$e', status: 500);
-    }
-
-    db.execute(
-      'INSERT INTO audit_log (id, store_id, operator_id, action, entity_type, entity_id, '
-      'before_json, after_json, terminal, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [
-        'au${DateTime.now().microsecondsSinceEpoch}', storeId, staff,
-        'member.adjust_times', 'member', id,
-        jsonEncode({'times': before}),
-        jsonEncode({'times': before + delta, 'reason': reason}),
-        'web', ts,
-      ],
-    );
-
-    return ok({'memberId': id, 'delta': delta, 'timesBalance': cardTimes(id), 'reason': reason});
-  });
 }

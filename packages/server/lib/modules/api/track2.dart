@@ -142,7 +142,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     final priceCents = _i(
       configOf(db, 'photo_price_cents')?.trim().isNotEmpty == true
           ? int.tryParse(configOf(db, 'photo_price_cents')!.trim())
-          : 80000,
+          : 8000,
     );
     if (priceCents <= 0) {
       return _fail('no_price', '正片价格还没设置，请先到后台设置', status: 409);

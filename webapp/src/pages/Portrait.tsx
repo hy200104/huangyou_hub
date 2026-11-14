@@ -41,7 +41,7 @@ export default function Portrait() {
   useEffect(() => {
     backendConfig.public()
       .then((c) => {
-        setPriceCents(c.photoPriceCents ?? 80000)
+        setPriceCents(c.photoPriceCents ?? 8000)
         setServiceName(c.photoServiceName || '正片拍摄')
       })
       .catch(() => {})

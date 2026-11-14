@@ -32,14 +32,14 @@ const EVENT_STATUS = [
 const PERIOD: Record<string, string> = { morning: '上午', afternoon: '下午', evening: '晚上' }
 
 export default function PhotoEventAdmin() {
-  const [photoPrice, setPhotoPrice] = useState('800')
+  const [photoPrice, setPhotoPrice] = useState('80')
   const [photoName, setPhotoName] = useState('正片拍摄')
   const [savingPrice, setSavingPrice] = useState(false)
 
   useEffect(() => {
     backendConfig.admin()
       .then((c) => {
-        setPhotoPrice(String((c.photoPriceCents ?? 80000) / 100))
+        setPhotoPrice(String((c.photoPriceCents ?? 8000) / 100))
         setPhotoName(c.photoServiceName ?? '正片拍摄')
       })
       .catch(() => {})

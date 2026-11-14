@@ -46,7 +46,7 @@ void main() {
   });
 
   group('正片下单', () {
-    test('下单成功并写入独立收款流水（金额取服务项目价）', () async {
+    test('下单成功并写入独立收款流水（金额取正片默认价）', () async {
       final r = await post('/api/v1/track2/photo-orders', {
         'customerName': '林小满', 'phone': '13800001234',
         'theme': '秋日胶片', 'scene': 'outdoor', 'date': '2025-04-01', 'period': 'afternoon',
@@ -54,12 +54,12 @@ void main() {
       });
       expect(r.statusCode, 200);
       final d = body(await r.readAsString())['data'];
-      expect(d['amountCents'], 80000, reason: '按「写真套餐」服务价 800 元');
+      expect(d['amountCents'], 8000, reason: '正片默认价 ¥80');
       expect(d['orderNo'], startsWith('PH'));
 
       final pay = db.select('SELECT * FROM track2_payment').single;
       expect(pay['order_kind'], 'photo');
-      expect(pay['amount_cents'], 80000);
+      expect(pay['amount_cents'], 8000);
     });
 
     test('手机号不合法 → 400', () async {

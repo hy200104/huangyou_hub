@@ -19,8 +19,6 @@ void main() {
             if (auth) 'cookie': cookie,
           })));
 
-  Future<Response> get(String path) => Future.value(
-      app(Request('GET', Uri.parse('http://x$path'), headers: {'cookie': cookie})));
 
   Map<String, dynamic> body(String s) => jsonDecode(s) as Map<String, dynamic>;
 
