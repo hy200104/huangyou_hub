@@ -43,6 +43,17 @@ if (fs.existsSync(publicDir)) {
   fs.cpSync(publicDir, out, { recursive: true })
 }
 
+// 字体入口 CSS 名字是固定的，用内容哈希做查询串，改字体后能立刻换掉边缘缓存
+let fontCssVer = '1'
+const fontCssPath = path.join(out, 'fonts', 'harmonyos.css')
+if (fs.existsSync(fontCssPath)) {
+  fontCssVer = require('crypto')
+    .createHash('sha256')
+    .update(fs.readFileSync(fontCssPath))
+    .digest('hex')
+    .slice(0, 8)
+}
+
 const files = fs.readdirSync(out).filter((f) => f.endsWith('.js') || f.endsWith('.css'))
 const entry = files.find((f) => f.startsWith('main.') && f.endsWith('.js'))
 const css = files.find((f) => f.endsWith('.css'))
@@ -57,7 +68,7 @@ fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html>
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#EB8732" />
-    <link rel="stylesheet" href="/fonts/harmonyos.css" />
+    <link rel="stylesheet" href="/fonts/harmonyos.css?v=${fontCssVer}" />
     <link rel="stylesheet" href="/${css}" />
   </head>
   <body>

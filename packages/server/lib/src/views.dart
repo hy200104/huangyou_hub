@@ -181,7 +181,7 @@ String page({
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#EB8732">
-<link rel="stylesheet" href="/fonts/harmonyos.css">
+<link rel="stylesheet" href="/fonts/harmonyos.css?v=2">
 <title>${esc(title)} · 影棚营业</title>
 <style>$_css</style>
 </head>
@@ -318,7 +318,7 @@ String intakeForm({
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#EB8732">
-<link rel="stylesheet" href="/fonts/harmonyos.css">
+<link rel="stylesheet" href="/fonts/harmonyos.css?v=2">
 <style>$_publicCss</style>
 </head>
 <body>
@@ -381,7 +381,7 @@ String intakeSuccess({required String code, required String storeName}) {
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#EB8732">
-<link rel="stylesheet" href="/fonts/harmonyos.css">
+<link rel="stylesheet" href="/fonts/harmonyos.css?v=2">
 <style>$_publicCss</style>
 </head>
 <body>

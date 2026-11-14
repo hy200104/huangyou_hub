@@ -53,7 +53,8 @@ Response serveSpa(String root, String path) {
 bool _isImmutable(String path) {
   if (path.startsWith('main.')) return true;
   if (path.startsWith('chunk.')) return true;
-  if (path.startsWith('fonts/')) return true;
+  // 字体分片名带哈希，可长缓存；字体入口 CSS 名字固定，短缓存即可
+  if (path.startsWith('fonts/') && !path.endsWith('.css')) return true;
   if (path.startsWith('brand/')) return true;
   if (path.startsWith('favicon')) return true;
   if (path.startsWith('apple-touch-icon')) return true;
@@ -66,6 +67,7 @@ String _cacheControl(String path) {
     // 页面本身不能长缓存；给 CDN 留 60 秒边缓存，发版后最多延迟 1 分钟
     return 'public, max-age=0, s-maxage=60, must-revalidate';
   }
+  if (path.startsWith('fonts/')) return 'public, max-age=600';
   return _isImmutable(path)
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=3600';
