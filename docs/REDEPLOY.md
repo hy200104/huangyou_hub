@@ -109,9 +109,22 @@ ssh root@171.80.8.181 /usr/local/bin/studio-backup
 
 ## 磁盘
 
-| 位置 | 容量 | 说明 |
-|---|---|---|
-| `/dev/mapper/ubuntu--vg-ubuntu--lv` → `/` | 18G | 系统盘，含 Dart SDK、程序、数据库 |
-| `/dev/sdb` | 50G | **未格式化**，空闲未使用 |
+| 挂载点 | 设备 | 容量 | 放什么 |
+|---|---|---|---|
+| `/` | `ubuntu--vg-ubuntu--lv` | 18G | 系统、程序、Dart SDK、数据库 |
+| `/data` | `/dev/sdb` | 49G | 数据盘 |
+| `/opt/studio/uploads` | `/data/uploads`（bind） | 49G | 上传的图片（影棚封面、收款码） |
+| `/var/lib/studio/backups` | `/data/backups`（bind） | 49G | 数据库备份 |
 
-`/var/lib/studio` 放数据库与备份，`/opt/studio` 放程序和前端产物。
+初始化数据盘（新机器首次执行）：
+
+```bash
+mkfs.ext4 -F -L data -m 1 /dev/sdb
+mkdir -p /data/uploads /data/backups
+echo "UUID=$(blkid -s UUID -o value /dev/sdb)  /data  ext4  defaults,nofail,noatime  0  2" >> /etc/fstab
+echo "/data/uploads  /opt/studio/uploads  none  bind,nofail  0  0" >> /etc/fstab
+echo "/data/backups  /var/lib/studio/backups  none  bind,nofail  0  0" >> /etc/fstab
+mount -a && chown -R studio:studio /data/uploads /data/backups
+```
+
+用 bind mount 的好处：程序里的路径常量不用改，图片和备份自动落在数据盘上。
