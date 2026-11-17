@@ -98,9 +98,11 @@ void mountUploadApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (!isStaff(req)) return _fail('unauthorized', '未登录', status: 401);
     final f = await readForm(req);
     final raw = (f['image'] ?? '').trim();
-    final which = (f['which'] ?? '').trim(); // wechat | alipay
-    if (which != 'wechat' && which != 'alipay') {
-      return _fail('bad_which', 'which 只能是 wechat 或 alipay');
+    // wechat | alipay（会员充值用）；photo-wechat | photo-alipay（正片/场照专用）
+    final which = (f['which'] ?? '').trim();
+    const allowed = {'wechat', 'alipay', 'photo-wechat', 'photo-alipay'};
+    if (!allowed.contains(which)) {
+      return _fail('bad_which', 'which 只能是 wechat / alipay / photo-wechat / photo-alipay');
     }
     if (raw.isEmpty) return _fail('empty', '没有收到图片');
     if (!raw.startsWith('data:image/')) return _fail('bad_format', '只支持图片文件');
@@ -136,7 +138,7 @@ void mountUploadApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     db.execute(
       'INSERT INTO app_config (key, value, updated_at) VALUES (?,?,?) '
       'ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
-      ['pay_qr_$which', rel, ctx.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19)],
+      ['pay_qr_${which.replaceAll('-', '_')}', rel, ctx.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19)],
     );
     return _ok({'path': rel, 'url': '/uploads/$rel', 'which': which});
   });

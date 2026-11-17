@@ -102,6 +102,9 @@ final List<ModuleDef> appModules = [
       '/api/v1/track2/events',
       '/api/v1/track2/photo-orders',
       '/api/v1/track2/event-orders',
+      // 顾客端声明「我已完成付款」（内部再校验手机号）
+      '/api/v1/track2/photo-orders/',
+      '/api/v1/track2/event-orders/',
       '/api/v1/member/login',
       '/api/v1/member/logout',
       '/api/v1/member/me',

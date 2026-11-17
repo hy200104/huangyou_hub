@@ -203,6 +203,7 @@ export const backendConfig = {
     photoPriceCents: number; photoServiceName: string
     payQrWechat: string | null; payQrAlipay: string | null; payNotice: string
     shopAddress: string; shopLat: string; shopLng: string; shopPhone: string
+    photoQrWechat: string | null; photoQrAlipay: string | null
   }>('/api/v1/public/config'),
   admin: () => call<{
     turnstileSiteKey: string; turnstileSecretSet: boolean
@@ -436,7 +437,7 @@ export interface BackendEventOrder {
   id: string; orderNo: string; voucherCode: string; eventName: string
   slotTime: string; customerName: string; phone: string; cosName: string
   series: string; expectedShots: number; amountCents: number
-    isMutual?: boolean; paidAt?: string; payChannel?: string; status: string
+    isMutual?: boolean; paidAt?: string; paidNotifiedAt?: string; payChannel?: string; status: string
   adminRemark: string; createdAt: string
 }
 
@@ -464,6 +465,14 @@ export const backendTrack2 = {
   collectPhoto: (id: string, channel = 'wechat') =>
     post<{ id: string; amountCents: number; channel: string; paidAt: string }>(
       `/api/v1/track2/photo-orders/${id}/collect`, { channel }),
+
+  notifyPaidPhoto: (id: string, phone: string) =>
+    post<{ notified?: boolean; alreadyConfirmed?: boolean; message?: string }>(
+      `/api/v1/track2/photo-orders/${id}/notify-paid`, { phone }),
+
+  notifyPaidEvent: (id: string, phone: string) =>
+    post<{ notified?: boolean; alreadyConfirmed?: boolean; message?: string }>(
+      `/api/v1/track2/event-orders/${id}/notify-paid`, { phone }),
 
   collectEvent: (id: string, channel = 'wechat') =>
     post<{ id: string; amountCents: number; channel: string; paidAt: string }>(
@@ -615,7 +624,7 @@ export interface BackendStudioAdmin {
 }
 
 export const backendUploads = {
-  qrcode: (which: 'wechat' | 'alipay', dataUrl: string) =>
+  qrcode: (which: 'wechat' | 'alipay' | 'photo-wechat' | 'photo-alipay', dataUrl: string) =>
     post<{ path: string; url: string; which: string }>(
       '/api/v1/admin/uploads/qrcode', { which, image: dataUrl }),
   studioCover: (studioId: string, dataUrl: string) =>

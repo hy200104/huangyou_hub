@@ -94,7 +94,7 @@ export default function PhotoEventAdmin() {
             eventId: '', eventName: o.eventName, slotId: '', slotTime: o.slotTime,
             userId: '', contactName: o.customerName, phone: o.phone,
             cosName: o.cosName, series: o.series, expectedShots: o.expectedShots,
-            isMutual: o.isMutual, paidAt: o.paidAt,
+            isMutual: o.isMutual, paidAt: o.paidAt, paidNotifiedAt: o.paidNotifiedAt,
             remark: '', amount: o.amountCents / 100, payMethod: 'offline',
             status: o.status as EventBooking['status'],
             adminRemark: o.adminRemark, createdAt: o.createdAt,
@@ -157,6 +157,7 @@ export default function PhotoEventAdmin() {
         <span>
           <b className="gold">¥{r.amount}</b>
           {!r.paidAt && r.status !== 'cancelled' && <span className="tag tag-coral" style={{ marginLeft: 6 }}>未收款</span>}
+          {!r.paidAt && r.status !== 'cancelled' && r.paidNotifiedAt && <span className="tag tag-gold" style={{ marginLeft: 4 }}>顾客已付</span>}
         </span>
       ),
     },
@@ -213,6 +214,7 @@ export default function PhotoEventAdmin() {
         : <span>
             <b className="gold">¥{r.amount}</b>
             {!r.paidAt && <span className="tag tag-coral" style={{ marginLeft: 6 }}>未收款</span>}
+            {!r.paidAt && r.paidNotifiedAt && <span className="tag tag-gold" style={{ marginLeft: 4 }}>顾客已付</span>}
           </span>,
     },
     { key: 'status', title: '状态', render: (r) => <StatusTag status={r.status} /> },

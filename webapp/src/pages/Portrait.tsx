@@ -4,6 +4,7 @@ import { CheckCircle2, Info } from 'lucide-react'
 import { backendConfig, backendTrack2 } from '../services/backend'
 import { addDays, ymd } from '../services/util'
 import type { PhotoShootBooking } from '../types'
+import PhotoPayCard from '../components/PhotoPayCard'
 import { Button, Field, Input } from '../components/ui'
 import { useToast } from '../components/Toast'
 
@@ -104,6 +105,15 @@ export default function Portrait() {
             <div className="kv"><span className="k">日期</span><span className="v">{done.date} · {PERIODS.find((p) => p.v === done.period)?.label}</span></div>
             <div className="kv"><span className="k">金额</span><span className="v gold">¥{done.amount.toFixed(2)}</span></div>
           </div>
+          {done.id && (
+            <PhotoPayCard
+              orderKind="photo"
+              orderId={done.id}
+              amountYuan={done.amount}
+              phone={done.phone}
+            />
+          )}
+
           <div className="row mt16" style={{ justifyContent: 'center' }}>
             <Link to="/lookup" className="btn btn-ghost">查询订单</Link>
             <Button onClick={() => { setDone(null); setForm({ ...form, theme: '', costume: '' }) }}>

@@ -220,6 +220,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'amountCents': _i(r['amount_cents']),
           'paidAt': _s(r['paid_at']),
           'payChannel': _s(r['pay_channel']),
+          'paidNotifiedAt': _s(r['paid_notified_at']),
           'status': r['status'],
           'adminRemark': _s(r['admin_remark']),
           'createdAt': r['created_at'],
@@ -288,6 +289,32 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         after: {'amountCents': amount, 'channel': channel});
     return _ok({'id': id, 'amountCents': amount, 'channel': channel, 'paidAt': _now()});
   }
+
+
+  // ---------------- 顾客声明「我已完成付款」（公开，靠手机号校验）----------------
+  Future<Response> notifyPaid(Request req, String id, String kind) async {
+    final f = await readForm(req);
+    final phone = (f['phone'] ?? '').trim();
+    final table = kind == 'event' ? 'event_order' : 'photo_order';
+    final rows = db.select('SELECT * FROM $table WHERE id=? AND store_id=?', [id, storeId]);
+    if (rows.isEmpty) return _fail('not_found', '订单不存在', status: 404);
+    final row = rows.first;
+    if (row['status'] == 'cancelled') return _fail('cancelled', '订单已取消', status: 409);
+    if ((row['phone'] as String?) != phone) {
+      return _fail('bad_phone', '手机号和订单不一致', status: 403);
+    }
+    if (_s(row['paid_at']).isNotEmpty) {
+      return _ok({'alreadyConfirmed': true, 'message': '店家已确认收款'});
+    }
+    if (_s(row['paid_notified_at']).isEmpty) {
+      db.execute('UPDATE $table SET paid_notified_at=?, updated_at=? WHERE id=?',
+          [_now(), _now(), id]);
+    }
+    return _ok({'notified': true});
+  }
+
+  router.post('/api/v1/track2/photo-orders/<id>/notify-paid',
+      (Request req, String id) => notifyPaid(req, id, 'photo'));
 
   router.post('/api/v1/track2/photo-orders/<id>/status', (Request req, String id) async {
     if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
@@ -413,6 +440,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'isMutual': _i(r['is_mutual']) == 1,
           'paidAt': _s(r['paid_at']),
           'payChannel': _s(r['pay_channel']),
+          'paidNotifiedAt': _s(r['paid_notified_at']),
           'status': r['status'],
           'adminRemark': _s(r['admin_remark']),
           'createdAt': r['created_at'],
@@ -420,6 +448,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       });
     });
   });
+
+  router.post('/api/v1/track2/event-orders/<id>/notify-paid',
+      (Request req, String id) => notifyPaid(req, id, 'event'));
 
   router.post('/api/v1/track2/event-orders/<id>/status', (Request req, String id) async {
     if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);

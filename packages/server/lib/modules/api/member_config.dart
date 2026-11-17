@@ -30,6 +30,9 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       'shopPhone': configOf(db, 'shop_phone') ?? '',
       'payQrWechat': _qrUrl('pay_qr_wechat'),
       'payQrAlipay': _qrUrl('pay_qr_alipay'),
+      // 正片/场照专用收款码，和会员充值那张分开
+      'photoQrWechat': _qrUrl('pay_qr_photo_wechat'),
+      'photoQrAlipay': _qrUrl('pay_qr_photo_alipay'),
       'payNotice': configOf(db, 'pay_notice') ?? '',
     });
   });
@@ -47,6 +50,9 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
       'payQrWechat': _qrUrl('pay_qr_wechat'),
       'payQrAlipay': _qrUrl('pay_qr_alipay'),
+      // 正片/场照专用收款码，和会员充值那张分开
+      'photoQrWechat': _qrUrl('pay_qr_photo_wechat'),
+      'photoQrAlipay': _qrUrl('pay_qr_photo_alipay'),
       'payNotice': configOf(db, 'pay_notice') ?? '',
       'shopName': configOf(db, 'shop_name') ?? '',
       'shopAddress': configOf(db, 'shop_address') ?? '',

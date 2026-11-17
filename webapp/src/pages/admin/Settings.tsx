@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CreditCard, DatabaseBackup, MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { Camera, CreditCard, DatabaseBackup, MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
 import { backendBackup, backendConfig, backendPay, backendStaff, backendUploads } from '../../services/backend'
 import { Button, Empty, Field, Input, Tag } from '../../components/ui'
 import { Modal } from '../../components/Modal'
@@ -14,6 +14,9 @@ export default function Settings() {
   // 收款码
   const [qrWechat, setQrWechat] = useState<string | null>(null)
   const [qrAlipay, setQrAlipay] = useState<string | null>(null)
+  // 正片/场照专用收款码（和会员充值那张分开）
+  const [photoQrWechat, setPhotoQrWechat] = useState<string | null>(null)
+  const [photoQrAlipay, setPhotoQrAlipay] = useState<string | null>(null)
   const [payNotice, setPayNotice] = useState('')
   // 门店信息（首页地址与腾讯地图导航用）
   const [shopName, setShopName] = useState('')
@@ -200,6 +203,65 @@ export default function Settings() {
         }}>保存门店信息</Button>
         <div className="note mt12">
           怎么拿经纬度：打开腾讯地图 → 找到店铺位置 → 长按出现大头针 → 点「复制坐标」，粘贴到这里（先纬度后经度，逗号分隔的通常是「纬度,经度」）。
+        </div>
+      </div>
+
+
+      {/* ---------- 正片 / 场照收款码（与会员充值分开） ---------- */}
+      <div className="card card-pad">
+        <div className="h3 row" style={{ gap: 8 }}>
+          <Camera size={16} /> 正片 / 场照收款码
+        </div>
+        <p className="sub mb16">
+          顾客提交正片或场照预约后，会弹出这里的收款码付款，扫完点「我已完成付款」通知你，
+          你再在「正片/场照后台管理」点确认收款。<b>这张码和上面会员充值的那张是分开的</b>，
+          可以放不同账号。
+        </p>
+        <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
+          {([
+            ['photo-wechat', '微信收款码（正片/场照）', photoQrWechat],
+            ['photo-alipay', '支付宝收款码（正片/场照）', photoQrAlipay],
+          ] as const).map(([which, label, url]) => (
+            <div key={which} className="center">
+              <div style={{
+                width: 150, height: 150, borderRadius: 12, overflow: 'hidden',
+                background: 'rgba(255,255,255,.05)', display: 'flex',
+                alignItems: 'center', justifyContent: 'center', marginBottom: 8,
+              }}>
+                {url
+                  ? <img src={url} alt={label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  : <span className="muted fs12">未上传</span>}
+              </div>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={uploadingQr === which}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!f) return
+                  if (f.size > 3 * 1024 * 1024) { toast.push('图片不能超过 3MB', 'err'); return }
+                  const reader = new FileReader()
+                  reader.onload = async () => {
+                    setUploadingQr(which)
+                    try {
+                      const r = await backendUploads.qrcode(which, String(reader.result))
+                      if (which === 'photo-wechat') setPhotoQrWechat(r.url)
+                      else setPhotoQrAlipay(r.url)
+                      toast.push('收款码已上传')
+                    } catch (err) {
+                      toast.push((err as Error).message, 'err')
+                    } finally {
+                      setUploadingQr('')
+                    }
+                  }
+                  reader.readAsDataURL(f)
+                }}
+                style={{ fontSize: 12, maxWidth: 150 }}
+              />
+              <div className="muted fs12">{label}</div>
+            </div>
+          ))}
         </div>
       </div>
 

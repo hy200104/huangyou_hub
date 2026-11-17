@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarClock, CheckCircle2, MapPin, Ticket, Users } from 'lucide-react'
 import { backendTrack2, toEventShow } from '../services/backend'
 import type { EventBooking, EventShow } from '../types'
+import PhotoPayCard from '../components/PhotoPayCard'
 import { Button, CardSkeletonGrid, Empty, Field, Input, Tag, Textarea } from '../components/ui'
 import { useToast } from '../components/Toast'
 
@@ -108,6 +109,16 @@ export default function EventPage() {
             </div>
             <div className="kv"><span className="k">状态</span><span className="v"><Tag tone="gold">待确认</Tag></span></div>
           </div>
+          {done.id && (
+            <PhotoPayCard
+              orderKind="event"
+              orderId={done.id}
+              amountYuan={done.amount}
+              phone={done.phone}
+              isMutual={done.isMutual}
+            />
+          )}
+
           <div className="row mt24" style={{ justifyContent: 'center' }}>
             <Button onClick={() => { setActive(null); setDone(null) }}>返回展会列表</Button>
             <Button variant="ghost" onClick={() => window.print()}>打印凭证</Button>

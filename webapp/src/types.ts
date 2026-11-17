@@ -78,6 +78,7 @@ export interface PhotoShootBooking {
   costume: string
   referenceUrl: string
   paidAt?: string
+  paidNotifiedAt?: string
   amount: number
   payMethod: PayMethod
   status: PhotoBookingStatus
@@ -124,6 +125,7 @@ export interface EventBooking {
   remark: string
   isMutual?: boolean
   paidAt?: string
+  paidNotifiedAt?: string
   amount: number
   payMethod: PayMethod
   status: EventBookingStatus

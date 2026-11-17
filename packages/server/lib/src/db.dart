@@ -125,6 +125,9 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'photo_order', 'pay_channel', 'TEXT');
   _ensureColumn(db, 'event_order', 'paid_at', 'TEXT');
   _ensureColumn(db, 'event_order', 'pay_channel', 'TEXT');
+  // 顾客点了「我已完成付款」的时间（顾客端只能声明，最终由店家确认收款）
+  _ensureColumn(db, 'event_order', 'paid_notified_at', 'TEXT');
+  _ensureColumn(db, 'photo_order', 'paid_notified_at', 'TEXT');
   _relaxTrack2Channel(db);
   ensurePayTables(db);
   // 影棚预约的支付方式：在线支付 / 会员卡
