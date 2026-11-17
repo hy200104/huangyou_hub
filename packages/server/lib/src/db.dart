@@ -46,6 +46,12 @@ Database openStudioDb({String? path, String? docsDir}) {
   // 迁移放在 seed 之后：迁移里的示例数据引用了 store(id)，
   // 顺序颠倒会因外键失败而被静默跳过（曾经踩过）。
   // 老库升级用。文件必须幂等（IF NOT EXISTS），每次启动都跑一遍。
+  // 迁移台账：同一个文件只执行一次。
+  // 之前每次启动都重跑，迁移里的示例数据（展会等）会把用户删掉的东西插回来。
+  db.execute(
+    'CREATE TABLE IF NOT EXISTS schema_migration ('
+    'name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)',
+  );
   final migrationDir = Directory('$docs/migrations');
   if (migrationDir.existsSync()) {
     final files = migrationDir
@@ -55,8 +61,17 @@ Database openStudioDb({String? path, String? docsDir}) {
         .toList()
       ..sort((a, b) => a.path.compareTo(b.path));
     for (final f in files) {
+      final name = f.uri.pathSegments.last;
+      final done = db.select(
+        'SELECT 1 FROM schema_migration WHERE name=?', [name],
+      ).isNotEmpty;
+      if (done) continue;
       try {
         db.execute(f.readAsStringSync());
+        db.execute(
+          'INSERT OR IGNORE INTO schema_migration (name, applied_at) VALUES (?,?)',
+          [name, DateTime.now().toIso8601String()],
+        );
       } catch (e) {
         stderr.writeln('[迁移失败] ${f.path}: $e');
       }
@@ -71,7 +86,6 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'member', 'pin_locked_until', 'TEXT');
   // 摄影套餐移除后，价格落在摄影师身上：先从历史套餐取最低价回填，
   // 再把 photo_package 表整体退役（含重建 photo_order 去掉外键）。
-  _ensureColumn(db, 'photographer', 'price_cents', 'INTEGER NOT NULL DEFAULT 0');
   // 场照按「每张单价 × 张数」计价，单价挂在展会上
   _ensureColumn(db, 'show_event', 'price_per_shot_cents', 'INTEGER NOT NULL DEFAULT 2000');
   // 影棚的展示信息（风格、面积、简介、封面配色）
@@ -501,7 +515,16 @@ void _ensureIndexes(Database db) {
 }
 
 void _ensureColumn(Database db, String table, String column, String decl) {
+  // 表可能已经被退役删掉（photographer / photo_package 等），这时什么都不做
+  final exists = db.select(
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1", [table],
+  ).isNotEmpty;
+  if (!exists) return;
   final cols = db.select('PRAGMA table_info($table)');
   if (cols.any((c) => c['name'] == column)) return;
-  db.execute('ALTER TABLE $table ADD COLUMN $column $decl');
+  try {
+    db.execute('ALTER TABLE $table ADD COLUMN $column $decl');
+  } catch (e) {
+    stderr.writeln('[补列跳过] $table.$column: $e');
+  }
 }

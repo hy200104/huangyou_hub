@@ -34,6 +34,7 @@ void main() {
 
   setUp(() async {
     db = openStudioDb(docsDir: '../../docs');
+    seedShow(db);
     app = buildApp(db: db, clock: () => DateTime(2025, 3, 1, 10));
 
     final login = await post('/login', {'password': 'shop2025', 'password2': 'shop2025'});
@@ -237,4 +238,18 @@ void main() {
       expect(r.statusCode, 401, reason: '会员 cookie 不能访问后台接口');
     });
   });
+}
+
+void seedShow(Database db) {
+  db.execute("DELETE FROM show_slot WHERE event_id='ev1'");
+  db.execute("DELETE FROM show_event WHERE id='ev1'");
+  db.execute(
+    "INSERT INTO show_event (id, store_id, name, event_date, venue, city, open, "
+    "price_per_shot_cents, created_at) "
+    "VALUES ('ev1','store-1','测试漫展','2026-04-18','会展中心','南阳',1,2000,'2025-01-01 00:00:00')",
+  );
+  db.execute(
+    "INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) "
+    "VALUES ('ev1s1','ev1','10:00-12:00',8,8,1)",
+  );
 }
