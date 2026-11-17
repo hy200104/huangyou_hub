@@ -175,16 +175,22 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         final d = today.toIso8601String().substring(0, 10);
         final month = d.substring(0, 7);
 
+        // 已取消的预约不算业务量，否则看板数字虚高
         final todayBookings = _int(db.select(
-          'SELECT COUNT(*) AS c FROM booking WHERE substr(created_at,1,10)=?', [d],
+          "SELECT COUNT(*) AS c FROM booking WHERE status!='cancelled' AND substr(created_at,1,10)=?", [d],
         ).first['c']);
         final pending = _int(db.select(
           "SELECT COUNT(*) AS c FROM booking WHERE status IN ('pending_deposit','confirmed','arrived')",
         ).first['c']);
+        // 营业额 = 已核销 且 预约没被取消（历史脏数据也不会虚高）
         final monthRevenue = _int(db.select(
-          "SELECT COALESCE(SUM(total_amount_cents),0) AS s FROM settlement "
-          "WHERE status='settled' AND substr(settled_at,1,10) LIKE ?", ['$month%'],
+          "SELECT COALESCE(SUM(s.total_amount_cents),0) AS s FROM settlement s "
+          "JOIN booking b ON b.id=s.booking_id "
+          "WHERE s.status='settled' AND b.status!='cancelled' "
+          "AND substr(s.settled_at,1,10) LIKE ?", ['$month%'],
         ).first['s']);
+        // 现金流入 = 收款流水净额。定金退款会写一条负数流水，取消的单自动抵消；
+        // 取消但没收定的单保留正数（钱确实进账了）。所以这里不需要额外过滤状态。
         final monthCash = _int(db.select(
           'SELECT COALESCE(SUM(amount_cents),0) AS s FROM payment_record '
           'WHERE is_external=1 AND substr(created_at,1,10) LIKE ?', ['$month%'],
@@ -200,7 +206,7 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         for (var i = 6; i >= 0; i--) {
           final day = today.subtract(Duration(days: i)).toIso8601String().substring(0, 10);
           final cnt = _int(db.select(
-            'SELECT COUNT(*) AS c FROM booking WHERE substr(created_at,1,10)=?', [day],
+            "SELECT COUNT(*) AS c FROM booking WHERE status!='cancelled' AND substr(created_at,1,10)=?", [day],
           ).first['c']);
           final cash = _int(db.select(
             'SELECT COALESCE(SUM(amount_cents),0) AS s FROM payment_record '
@@ -527,6 +533,13 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (b.isEmpty) return _err('not_found', '预约不存在', status: 404);
     if (_int(b.first['deposit_paid_cents']) > 0) {
       return _err('has_deposit', '已收定金，请先退款或没收', status: 409);
+    }
+    // 已经核销（钱已经确认成营业额）的单不能取消，否则收入还在、单子却取消了
+    final settled = db.select(
+      "SELECT 1 FROM settlement WHERE booking_id=? AND status='settled' LIMIT 1", [id],
+    ).isNotEmpty;
+    if (settled) {
+      return _err('already_settled', '这单已经核销入账，不能取消；如需退钱请走到店退款流程', status: 409);
     }
     final now = DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
     db.execute(

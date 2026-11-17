@@ -323,6 +323,12 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (!['pending', 'scheduled', 'completed', 'cancelled'].contains(status)) {
       return _fail('bad_status', '状态不合法');
     }
+    if (status == 'cancelled') {
+      final pay = db.select('SELECT paid_at FROM photo_order WHERE id=? AND store_id=?', [id, storeId]);
+      if (pay.isNotEmpty && _s(pay.first['paid_at']).isNotEmpty) {
+        return _fail('has_payment', '这单已经收款，请先退款，退款会自动取消订单', status: 409);
+      }
+    }
     db.execute('UPDATE photo_order SET status=?, updated_at=? WHERE id=? AND store_id=?',
         [status, _now(), id, storeId]);
     return _ok({'id': id, 'status': status});
@@ -462,6 +468,11 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     final row = db.select('SELECT * FROM event_order WHERE id=?', [id]);
     if (row.isEmpty) return _fail('not_found', '订单不存在', status: 404);
 
+    // 已收款的单不能直接取消：钱收了又取消，账就乱了。先退款再取消。
+    if (status == 'cancelled' && _s(row.first['paid_at']).isNotEmpty) {
+      return _fail('has_payment', '这单已经收款，请先在支付里退款，退款会自动取消订单', status: 409);
+    }
+
     db.execute('BEGIN IMMEDIATE');
     try {
       db.execute('UPDATE event_order SET status=?, updated_at=? WHERE id=?', [status, _now(), id]);
@@ -500,11 +511,21 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         final eventTotal = count('event_order', 'store_id=?', [storeId]);
         final pending = count('photo_order', "store_id=? AND status='pending'", [storeId]) +
             count('event_order', "store_id=? AND status='pending'", [storeId]);
-        final todayCount = count('photo_order', 'store_id=? AND substr(created_at,1,10)=?', [storeId, today]) +
-            count('event_order', 'store_id=? AND substr(created_at,1,10)=?', [storeId, today]);
+        final todayCount =
+            count('photo_order', "store_id=? AND status!='cancelled' AND substr(created_at,1,10)=?", [storeId, today]) +
+            count('event_order', "store_id=? AND status!='cancelled' AND substr(created_at,1,10)=?", [storeId, today]);
+        // 只算「收款成功 且 订单没被取消」的钱。
+        // 以前只看收款流水，取消了订单钱还挂在收入里，账就不对了。
         int income(String like) => _i(db.select(
-              "SELECT COALESCE(SUM(amount_cents),0) AS s FROM track2_payment "
-              "WHERE store_id=? AND status='paid' AND substr(created_at,1,10) LIKE ?",
+              '''
+              SELECT COALESCE(SUM(t.amount_cents),0) AS s FROM track2_payment t
+              LEFT JOIN event_order e ON t.order_kind='event' AND e.id=t.order_id
+              LEFT JOIN photo_order p ON t.order_kind='photo' AND p.id=t.order_id
+              WHERE t.store_id=? AND t.status='paid'
+                AND substr(t.created_at,1,10) LIKE ?
+                AND COALESCE(e.status,'') != 'cancelled'
+                AND COALESCE(p.status,'') != 'cancelled'
+              ''',
               [storeId, like],
             ).first['s']);
 
