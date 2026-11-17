@@ -89,7 +89,29 @@ curl -s https://huangyou.win/api/v1/health          # 应返回 ok
 | 会员、预约、充值、收款流水、审计日志 | 上线前主动清空过，本来就 0 条 |
 | 影棚、套餐、账号、配置 | 需要按第三节重建 |
 | 上传的收款码图片 | **已丢失**，需重新上传 |
-| 每日备份 | 在旧机器 `/var/lib/studio/backups`，随机器一起没了 |
+| 数据库备份 | 在旧机器 `/var/lib/studio/backups`，随机器一起没了 |
 
-以后避免再次发生：`backup.sh` 每天 03:30 在本机备份，**建议加一条异地备份**
-（rclone 到对象存储，或每天下载到本地）。需要的话可以加。
+## 备份策略（手动）
+
+**不做自动备份**，改为需要时手动拉：
+
+```bash
+# 1. 在服务器上生成一份备份
+ssh root@171.80.8.181 /usr/local/bin/studio-backup
+
+# 2. 拉到你电脑（backups-local/，已在 .gitignore 里，不会进仓库）
+./deploy/pull-backup.sh root@171.80.8.181
+```
+
+`pull-backup.sh` 会自动找到服务器上最新那份并下载，本地只保留最近 30 份。
+
+**建议节奏**：每次做完重要操作（批量开卡、活动前、改价前）拉一次。
+
+## 磁盘
+
+| 位置 | 容量 | 说明 |
+|---|---|---|
+| `/dev/mapper/ubuntu--vg-ubuntu--lv` → `/` | 18G | 系统盘，含 Dart SDK、程序、数据库 |
+| `/dev/sdb` | 50G | **未格式化**，空闲未使用 |
+
+`/var/lib/studio` 放数据库与备份，`/opt/studio` 放程序和前端产物。

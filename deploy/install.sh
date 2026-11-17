@@ -107,8 +107,8 @@ install -m 755 "$APP_SRC/deploy/healthcheck.sh" /usr/local/bin/studio-healthchec
 install -m 755 "$APP_SRC/deploy/reset-admin-password.sh" /usr/local/bin/studio-reset-password
 touch /var/log/studio-health.log
 # crontab -l 在没有任何任务时返回非零，配合 set -e 会中断安装，必须吞掉
+# 备份改为按需手动执行（./deploy/pull-backup.sh），不再定时跑
 { crontab -l 2>/dev/null | grep -v 'studio-backup\|studio-healthcheck' || true; } > /tmp/studio-cron.txt
-echo '30 3 * * * /usr/local/bin/studio-backup >> /var/log/studio-backup.log 2>&1' >> /tmp/studio-cron.txt
 echo '*/5 * * * * /usr/local/bin/studio-healthcheck' >> /tmp/studio-cron.txt
 crontab /tmp/studio-cron.txt
 rm -f /tmp/studio-cron.txt
@@ -145,11 +145,6 @@ sleep 2
 systemctl is-active studio
 
 echo "== 7/8 备份定时任务 =="
-install -m 755 "$APP_SRC/deploy/backup.sh" /opt/studio/backup.sh
-cat >/etc/cron.d/studio-backup <<CRON
-30 3 * * * root /opt/studio/backup.sh >> /var/log/studio-backup.log 2>&1
-*/10 * * * * root /opt/studio/heartbeat.sh >> /dev/null 2>&1
-CRON
 install -m 755 "$APP_SRC/deploy/heartbeat.sh" /opt/studio/heartbeat.sh
 
 if [[ -n "$DOMAIN" ]]; then
