@@ -43,6 +43,24 @@ if (fs.existsSync(publicDir)) {
   fs.cpSync(publicDir, out, { recursive: true })
 }
 
+// 按实际用到的字符裁剪字体 CSS，并只部署用到的分片
+const { usedChars, buildTrimmedCss, slicesDir } = require('./trim-fonts.cjs')
+const trimmed = buildTrimmedCss(usedChars())
+const fontOutDir = path.join(out, 'fonts')
+fs.mkdirSync(path.join(fontOutDir, 'harmonyos'), { recursive: true })
+fs.writeFileSync(path.join(fontOutDir, 'harmonyos.css'), trimmed.css)
+let keptSlices = 0
+for (const f of fs.readdirSync(slicesDir)) {
+  if (!trimmed.needed.has(f)) continue
+  fs.copyFileSync(path.join(slicesDir, f), path.join(fontOutDir, 'harmonyos', f))
+  keptSlices++
+}
+// cpSync 之前拷了全量分片，这里把用不到的删掉，部署体积也小
+for (const f of fs.readdirSync(path.join(fontOutDir, 'harmonyos'))) {
+  if (!trimmed.needed.has(f)) fs.rmSync(path.join(fontOutDir, 'harmonyos', f), { force: true })
+}
+console.log(`  字体裁剪：${trimmed.total} → ${trimmed.needed.size} 个分片（CSS ${(Buffer.byteLength(trimmed.css)/1024).toFixed(0)}KB）`)
+
 // 字体入口 CSS 名字是固定的，用内容哈希做查询串，改字体后能立刻换掉边缘缓存
 let fontCssVer = '1'
 const fontCssPath = path.join(out, 'fonts', 'harmonyos.css')
@@ -68,8 +86,13 @@ fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html>
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#EB8732" />
-    <link rel="stylesheet" href="/fonts/harmonyos.css?v=${fontCssVer}" />
-    <link rel="stylesheet" href="/${css}" />
+    <style>${(() => {
+      try { return fs.readFileSync(path.join(out, css), 'utf8') } catch (e) { return '' }
+    })()}</style>
+    <!-- 字体 CSS 有 92KB：不阻塞首屏，先渲染系统字体，加载完再换成华为字体 -->
+    <link rel="stylesheet" href="/fonts/harmonyos.css?v=${fontCssVer}"
+          media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="/fonts/harmonyos.css?v=${fontCssVer}" /></noscript>
   </head>
   <body>
     <div id="root"></div>
