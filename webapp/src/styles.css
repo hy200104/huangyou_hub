@@ -501,3 +501,21 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 }
 .show-sm{display:none}
 @media (max-width:768px){.show-sm{display:inline}}
+
+/* ---------------- 待办事项 ---------------- */
+.todo-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.todo-row{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;
+  padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(255,255,255,.02);min-width:0}
+.todo-row:hover{border-color:rgba(224,176,96,.35);background:rgba(224,176,96,.04)}
+.todo-main{flex:1;min-width:0}
+.todo-main b{font-size:14px}
+.todo-side{flex:none;text-align:right;min-width:84px}
+.sidebar a .sb-badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;
+  display:inline-grid;place-items:center;font-size:11px;font-weight:600;
+  background:rgba(224,176,96,.18);color:var(--gold)}
+
+@media (max-width:720px){
+  .todo-row{flex-direction:column;gap:8px}
+  .todo-side{text-align:left;min-width:0;display:flex;gap:10px;align-items:baseline}
+}

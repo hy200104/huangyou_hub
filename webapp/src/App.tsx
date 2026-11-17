@@ -14,6 +14,7 @@ import OrderLookup from './pages/OrderLookup'
 
 const AdminLogin = lazy(() => import('./pages/admin/Login'))
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'))
+const AdminTodos = lazy(() => import('./pages/admin/Todos'))
 const StudioAdmin = lazy(() => import('./pages/admin/StudioAdmin'))
 const PhotoEventAdmin = lazy(() => import('./pages/admin/PhotoEventAdmin'))
 const MemberAdmin = lazy(() => import('./pages/admin/MemberAdmin'))
@@ -42,6 +43,7 @@ export default function App() {
       <Route path="/admin/login" element={<AdminLogin />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Dashboard />} />
+        <Route path="todos" element={<AdminTodos />} />
         <Route path="studio" element={<StudioAdmin />} />
         <Route path="photo-event" element={<PhotoEventAdmin />} />
         <Route path="member" element={<MemberAdmin />} />

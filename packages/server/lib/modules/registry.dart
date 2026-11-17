@@ -15,6 +15,7 @@ import 'api/event_admin.dart';
 import 'api/ops.dart';
 import 'api/upload.dart';
 import 'api/promotion.dart';
+import 'api/todos.dart';
 import 'api/track2.dart';
 import 'intake/intake_module.dart';
 
@@ -91,6 +92,7 @@ final List<ModuleDef> appModules = [
       mountEventAdminApi(router, ctx);
       mountUploadApi(router, ctx);
       mountOpsApi(router, ctx);
+      mountTodoApi(router, ctx);
     },
     publicPaths: const {
       // 只放「真的需要匿名访问」的接口。

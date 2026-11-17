@@ -879,3 +879,43 @@ export const backendPay = {
     amountCents: number; status: string; createdAt: string; paidAt: string | null
   }[]>('/api/v1/admin/pay-intents'),
 }
+
+// ---------------- 待办事项 ----------------
+
+export interface TodoItem {
+  id: string
+  orderNo: string
+  customerName: string
+  phone: string
+  when: string
+  title: string
+  amountCents: number
+  paidCents: number
+  unpaidCents: number
+  status: string
+  note: string
+  overdue?: boolean
+  paid?: boolean
+  isMutual?: boolean
+  paidNotifiedAt?: string
+  endAt?: string
+}
+
+export interface TodoGroup {
+  kind: 'studio' | 'photo' | 'event' | 'recharge' | 'anomaly'
+  title: string
+  hint: string
+  link: string
+  items: TodoItem[]
+}
+
+export interface TodoBoard {
+  counts: Record<string, number>
+  total: number
+  generatedAt: string
+  groups: TodoGroup[]
+}
+
+export const backendTodos = {
+  list: () => call<TodoBoard>('/api/v1/admin/todos'),
+}
