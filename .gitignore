@@ -23,3 +23,6 @@ webapp/public/fonts/
 
 # Python 本地依赖（图标生成用，不进仓库）
 .pylib/
+
+# 从服务器拉下来的数据库备份（含真实客户数据，绝不进仓库）
+backups-local/
