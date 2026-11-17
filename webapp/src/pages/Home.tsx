@@ -6,22 +6,18 @@ import { Aperture, ArrowRight, Camera, CalendarClock, MapPin, Megaphone, Navigat
 const MODULES = [
   {
     to: '/studio', icon: Aperture, title: '摄影棚预约',
-    desc: '六大风格影棚，按小时预约，白棚 / 实景 / 暗黑随选。',
     tone: '#E0B060',
   },
   {
     to: '/member', icon: Wallet, title: '影棚会员充值',
-    desc: '充值换次数，12 个月有效，到店核销。',
     tone: '#FF6B5B',
   },
   {
     to: '/portrait', icon: Camera, title: '正片预约',
-    desc: '按摄影师 + 套餐预约，基础 / 精修 / 全套含妆造。',
     tone: '#5B9BFF',
   },
   {
     to: '/event', icon: CalendarClock, title: '场照预约',
-    desc: '漫展现场跟拍，选时段锁定名额，到场出示凭证。',
     tone: '#3FCF8E',
   },
 ]
@@ -87,7 +83,6 @@ export default function Home() {
               <m.icon size={20} />
             </div>
             <div className="h3">{m.title}</div>
-            <div className="sub" style={{ lineHeight: 1.7 }}>{m.desc}</div>
             <div className="row mt12" style={{ color: m.tone, fontSize: 13 }}>
               立即前往 <ArrowRight size={14} />
             </div>

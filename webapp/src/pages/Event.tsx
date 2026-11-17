@@ -202,7 +202,6 @@ export default function EventPage() {
 
           <div style={{ position: 'sticky', top: 86 }}>
             <div className="card card-pad">
-              <div style={{ height: 90, borderRadius: 12, marginBottom: 14, background: `linear-gradient(135deg,${active.coverFrom},${active.coverTo})` }} />
               <div style={{ fontWeight: 600 }}>{active.name}</div>
               <div className="muted fs12 mt8"><MapPin size={12} style={{ verticalAlign: -2 }} /> {active.city} · {active.venue}</div>
               <div className="muted fs12 mt8"><CalendarClock size={12} style={{ verticalAlign: -2 }} /> {active.date}</div>
@@ -263,8 +262,7 @@ export default function EventPage() {
             const full = totalLeft === 0
             return (
               <div key={ev.id} className="card hoverable" style={{ overflow: 'hidden' }}>
-                <div className="layout-row-3">
-                  <div style={{ background: `linear-gradient(150deg,${ev.coverFrom},${ev.coverTo})`, minHeight: 140 }} />
+                <div className="layout-row-3" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
                   <div className="card-body">
                     <div className="row" style={{ gap: 10, marginBottom: 6 }}>
                       <span style={{ fontWeight: 600, fontSize: 16 }}>{ev.name}</span>
