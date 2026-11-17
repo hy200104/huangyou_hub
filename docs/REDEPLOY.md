@@ -1,0 +1,95 @@
+# 重新部署（换服务器 / 服务器被回收）
+
+服务器没了不用慌：**代码全在 GitHub，数据本来也已清空，只差重新装一遍 + 重填几个配置**。
+
+## 准备
+
+| 需要什么 | 说明 |
+|---|---|
+| 一台 Linux 服务器 | Ubuntu 22.04 / 24.04，root 或 sudo 权限 |
+| SSH 能连上 | `ssh root@新IP` 能进去 |
+| Cloudflare 隧道 token | Zero Trust → Networks → Tunnels → 现有 `studio` 隧道 → 复制安装命令里的 token |
+| 收款码图片 | 微信/支付宝收款码（旧图在旧机器上，已丢失，需重新上传） |
+
+服务器要求：1 核 1G 起，**磁盘至少 8G**（编译要装 Dart SDK，约 1G），能访问外网。
+
+## 一、部署代码（在本机执行）
+
+```bash
+cd studio-app
+./tool/deploy.sh root@新服务器IP
+```
+
+脚本会自动：上传代码 → 装 Dart SDK → 编译单文件二进制 → 建 systemd 服务
+`studio` → 建数据库 → 灌种子数据 → 装 cron（每日备份 + 健康自检）。
+
+验证：
+
+```bash
+ssh root@新IP 'systemctl is-active studio && curl -s http://127.0.0.1:8080/api/v1/health'
+```
+
+## 二、接回 Cloudflare 隧道（在服务器上执行）
+
+```bash
+# 1. 装 cloudflared
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | \
+  tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
+  > /etc/apt/sources.list.d/cloudflared.list
+apt-get update -qq && apt-get install -y cloudflared
+
+# 2. 用隧道 token 装成服务（token 从 CF 后台复制，不是 API token）
+cloudflared service install <隧道TOKEN>
+
+# 3. 确认
+systemctl is-active cloudflared
+```
+
+隧道配置里要包含 `huangyou.win` 和 `www.huangyou.win` 两个 hostname → `http://127.0.0.1:8080`。
+
+## 三、恢复业务配置
+
+新库只有种子数据（A/B 棚 ¥150、体验卡等）。真实配置执行：
+
+```bash
+./deploy/recover-config.sh https://huangyou.win
+```
+
+会依次设置：影棚名称与价格、充值套餐、正片价、门店地址、Turnstile 密钥。
+
+**还需要人工做的两件事**（脚本做不了）：
+
+1. **设置管理员密码**：浏览器打开 `https://huangyou.win/admin`
+   → 账号 `1262617579` → 首次登录会让你设密码
+2. **上传收款码**：后台 → 系统设置 → 微信/支付宝收款码
+
+## 四、验收清单
+
+```bash
+curl -s https://huangyou.win/api/v1/health          # 应返回 ok
+```
+
+浏览器逐项点一遍：
+
+- [ ] 首页能打开，门店地址显示
+- [ ] 摄影棚预约 → 选棚 → 选日期时段 → 下单
+- [ ] 会员充值 → 套餐显示正确
+- [ ] 后台能登录，日结对账能打开
+- [ ] 正片预约 → 填 QQ 必填 → 价格 = ¥80 × 小时
+- [ ] 客户登记 `/intake` 能提交，二维码 `/qr.svg` 能出
+- [ ] 手机打开布局正常
+
+## 五、数据说明
+
+**旧机器上的数据情况**（回收前已确认）：
+
+| 数据 | 状态 |
+|---|---|
+| 会员、预约、充值、收款流水、审计日志 | 上线前主动清空过，本来就 0 条 |
+| 影棚、套餐、账号、配置 | 需要按第三节重建 |
+| 上传的收款码图片 | **已丢失**，需重新上传 |
+| 每日备份 | 在旧机器 `/var/lib/studio/backups`，随机器一起没了 |
+
+以后避免再次发生：`backup.sh` 每天 03:30 在本机备份，**建议加一条异地备份**
+（rclone 到对象存储，或每天下载到本地）。需要的话可以加。
