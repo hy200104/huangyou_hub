@@ -44,6 +44,12 @@ void mountHumanGateApi(Router router, AppContext ctx) {
     return base64Url.encode(mac).replaceAll('=', '').substring(0, 22);
   }
 
+  /// 是否走 https（隧道会带 X-Forwarded-Proto）
+  bool isHttps(Request req) {
+    final proto = req.headers['x-forwarded-proto'] ?? req.requestedUri.scheme;
+    return proto.split(',').first.trim() == 'https';
+  }
+
   bool passed(Request req) {
     final c = tokenFromCookies(req.headers['cookie'], name: 'gate_pass');
     if (c == null || c.isEmpty) return false;
@@ -66,7 +72,8 @@ void mountHumanGateApi(Router router, AppContext ctx) {
   router.post('/api/v1/gate/verify', (Request req) async {
     if (!required()) {
       // 开关关着：直接算通过，前端不用处理
-      return _withCookie(_json({'ok': true, 'skipped': true}), passToken(), passHours());
+      return _withCookie(
+          _json({'ok': true, 'skipped': true}), passToken(), passHours(), isHttps(req));
     }
     final f = await readForm(req);
     final token = (f['token'] ?? f['turnstileToken'] ?? '').trim();
@@ -80,18 +87,18 @@ void mountHumanGateApi(Router router, AppContext ctx) {
           (req.headers['x-forwarded-for']?.split(',').first.trim()),
     );
     if (!ok) return _err('bad_captcha', '人机验证未通过，请刷新重试', status: 403);
-    return _withCookie(_json({'ok': true}), passToken(), passHours());
+    return _withCookie(_json({'ok': true}), passToken(), passHours(), isHttps(req));
   });
 }
 
-Response _withCookie(Response res, String token, int hours) =>
+Response _withCookie(Response res, String token, int hours, bool secure) =>
     res.change(headers: {
       ...res.headers,
       'set-cookie': buildSetCookie(
         token,
         name: 'gate_pass',
         ttl: Duration(hours: hours),
-        secure: false,
+        secure: secure,
       ),
     });
 
