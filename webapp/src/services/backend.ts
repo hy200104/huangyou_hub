@@ -436,7 +436,7 @@ export interface BackendEventOrder {
   id: string; orderNo: string; voucherCode: string; eventName: string
   slotTime: string; customerName: string; phone: string; cosName: string
   series: string; expectedShots: number; amountCents: number
-    isMutual?: boolean; status: string
+    isMutual?: boolean; paidAt?: string; payChannel?: string; status: string
   adminRemark: string; createdAt: string
 }
 
@@ -460,6 +460,14 @@ export const backendTrack2 = {
     id: string; orderNo: string; voucherCode: string
     amountCents: number; slotTime: string; isMutual: boolean
   }>('/api/v1/track2/event-orders', f),
+
+  collectPhoto: (id: string, channel = 'wechat') =>
+    post<{ id: string; amountCents: number; channel: string; paidAt: string }>(
+      `/api/v1/track2/photo-orders/${id}/collect`, { channel }),
+
+  collectEvent: (id: string, channel = 'wechat') =>
+    post<{ id: string; amountCents: number; channel: string; paidAt: string }>(
+      `/api/v1/track2/event-orders/${id}/collect`, { channel }),
 
   photoOrders: (q: { status?: string; keyword?: string; page?: number; pageSize?: number } = {}) => {
     const p = new URLSearchParams()

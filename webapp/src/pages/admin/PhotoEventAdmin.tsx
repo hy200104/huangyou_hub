@@ -95,8 +95,8 @@ export default function PhotoEventAdmin() {
             eventId: '', eventName: o.eventName, slotId: '', slotTime: o.slotTime,
             userId: '', contactName: o.customerName, phone: o.phone,
             cosName: o.cosName, series: o.series, expectedShots: o.expectedShots,
-            isMutual: o.isMutual,
-            remark: '', amount: o.amountCents / 100, payMethod: 'online',
+            isMutual: o.isMutual, paidAt: o.paidAt,
+            remark: '', amount: o.amountCents / 100, payMethod: 'offline',
             status: o.status as EventBooking['status'],
             adminRemark: o.adminRemark, createdAt: o.createdAt,
           })))
@@ -153,13 +153,29 @@ export default function PhotoEventAdmin() {
     { key: 'cust', title: '客户', render: (r) => <div>{r.contactName}<div className="muted fs12">{r.phone}</div></div> },
     { key: 'sv', title: '拍摄类型', render: (r) => r.serviceName || '正片' },
     { key: 'date', title: '拍摄时间', render: (r) => `${r.date} ${PERIOD[r.period]}` },
-    { key: 'amount', title: '金额', align: 'right', render: (r) => <b className="gold">¥{r.amount}</b> },
+    {
+      key: 'amount', title: '金额', align: 'right', render: (r) => (
+        <span>
+          <b className="gold">¥{r.amount}</b>
+          {!r.paidAt && r.status !== 'cancelled' && <span className="tag tag-coral" style={{ marginLeft: 6 }}>未收款</span>}
+        </span>
+      ),
+    },
     { key: 'status', title: '状态', render: (r) => <StatusTag status={r.status} /> },
     { key: 'time', title: '创建', render: (r) => r.createdAt.slice(5, 16).replace('T', ' ') },
     {
       key: 'op', title: '操作', render: (r) => (
         <div className="actions">
           <Button size="xs" variant="ghost" onClick={() => { setPDetail(r); setPRemark(r.adminRemark) }}>详情</Button>
+          {!r.paidAt && r.status !== 'cancelled' && (
+            <Button size="xs" onClick={async () => {
+              try {
+                await backendTrack2.collectPhoto(r.id, 'wechat')
+                toast.push('已确认收款')
+                loadPhoto()
+              } catch (e) { toast.push((e as Error).message, 'err') }
+            }}>确认收款</Button>
+          )}
           {r.status === 'pending' && (
             <Button size="xs" onClick={async () => { await backendTrack2.setPhotoStatus(r.id, 'scheduled'); toast.push('已排期'); loadPhoto() }}>排期</Button>
           )}
@@ -182,7 +198,10 @@ export default function PhotoEventAdmin() {
     {
       key: 'amount', title: '金额', align: 'right', render: (r) => r.isMutual
         ? <span><b className="gold">¥0</b><span className="tag tag-gold" style={{ marginLeft: 6 }}>互勉</span></span>
-        : <b className="gold">¥{r.amount}</b>,
+        : <span>
+            <b className="gold">¥{r.amount}</b>
+            {!r.paidAt && <span className="tag tag-coral" style={{ marginLeft: 6 }}>未收款</span>}
+          </span>,
     },
     { key: 'status', title: '状态', render: (r) => <StatusTag status={r.status} /> },
     { key: 'time', title: '创建', render: (r) => r.createdAt.slice(5, 16).replace('T', ' ') },
@@ -190,6 +209,15 @@ export default function PhotoEventAdmin() {
       key: 'op', title: '操作', render: (r) => (
         <div className="actions">
           <Button size="xs" variant="ghost" onClick={() => { setEDetail(r); setERemark(r.adminRemark) }}>详情</Button>
+          {!r.paidAt && r.status !== 'cancelled' && (
+            <Button size="xs" onClick={async () => {
+              try {
+                await backendTrack2.collectEvent(r.id, 'wechat')
+                toast.push(r.isMutual ? '互勉订单已确认' : '已确认收款')
+                loadEvents()
+              } catch (e) { toast.push((e as Error).message, 'err') }
+            }}>{r.isMutual ? '确认互勉' : '确认收款'}</Button>
+          )}
           {r.status === 'pending' && (
             <Button size="xs" onClick={async () => { await backendTrack2.setEventStatus(r.id, 'confirmed'); toast.push('已确认'); loadEvents() }}>确认</Button>
           )}

@@ -5,6 +5,7 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../../core/app_context.dart';
 import '../../core/http.dart';
+import '../../src/audit.dart';
 import '../../src/auth.dart';
 
 /// 轨道二：正片 / 场照
@@ -53,13 +54,18 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     return List.generate(5, (i) => alphabet[(r >> (i * 3)) % alphabet.length]).join();
   }
 
-  void recordPayment(String kind, String orderId, int amountCents) {
+  void recordPayment(String kind, String orderId, int amountCents, {String channel = 'wechat'}) {
     db.execute(
       'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
-      "VALUES (?,?,?,?,?,'mock','paid',?)",
-      ['pay${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId, amountCents, _now()],
+      'VALUES (?,?,?,?,?,?,\'paid\',?)',
+      ['pay${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId, amountCents, channel, _now()],
     );
   }
+
+  bool alreadyPaid(String kind, String orderId) => db.select(
+        "SELECT 1 FROM track2_payment WHERE order_kind=? AND order_id=? AND status='paid' LIMIT 1",
+        [kind, orderId],
+      ).isNotEmpty;
 
   // ================= 展会 =================
   router.get('/api/v1/track2/events', (Request req) {
@@ -169,7 +175,6 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         f['costume'], hours, amount, 'pending', _now(), _now(),
       ],
     );
-    recordPayment('photo', id, amount);
     return _ok({
       'id': id, 'orderNo': no, 'amountCents': amount,
       'hours': hours, 'unitPriceCents': unitCents, 'status': 'pending',
@@ -213,6 +218,8 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'date': _s(r['shoot_date']),
           'period': _s(r['period']),
           'amountCents': _i(r['amount_cents']),
+          'paidAt': _s(r['paid_at']),
+          'payChannel': _s(r['pay_channel']),
           'status': r['status'],
           'adminRemark': _s(r['admin_remark']),
           'createdAt': r['created_at'],
@@ -220,6 +227,67 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       });
     });
   });
+
+
+  // ---------------- 确认收款（正片 / 场照）----------------
+  // 下单只是「待确认」，店家收到钱后才写收款流水，收入统计才会计入
+  Future<Response> collectPayment(Request req, String id, String kind) async {
+    if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final channel = (f['channel'] ?? 'wechat').trim();
+    if (!['wechat', 'alipay', 'cash'].contains(channel)) {
+      return _fail('bad_channel', '收款方式不合法');
+    }
+
+    if (kind == 'photo') {
+      final rows = db.select('SELECT * FROM photo_order WHERE id=? AND store_id=?', [id, storeId]);
+      if (rows.isEmpty) return _fail('not_found', '订单不存在', status: 404);
+      final amount = _i(rows.first['amount_cents']);
+      final status = _s(rows.first['status']);
+      if (status == 'cancelled') return _fail('cancelled', '订单已取消，不能收款', status: 409);
+      if (alreadyPaid('photo', id) || _s(rows.first['paid_at']).isNotEmpty) {
+        return _fail('already_paid', '这单已经收过款了', status: 409);
+      }
+      recordPayment('photo', id, amount, channel: channel);
+      db.execute('UPDATE photo_order SET paid_at=?, pay_channel=?, status=?, updated_at=? WHERE id=?',
+          [_now(), channel, status == 'pending' ? 'scheduled' : status, _now(), id]);
+      writeAudit(db,
+          storeId: storeId,
+          operatorId: SessionStore(db).validate(tokenFromCookies(req.headers['cookie'])),
+          action: 'photo.collect',
+          entityType: 'photo_order',
+          entityId: id,
+          after: {'amountCents': amount, 'channel': channel});
+      return _ok({'id': id, 'amountCents': amount, 'channel': channel, 'paidAt': _now()});
+    }
+
+    final rows = db.select('SELECT * FROM event_order WHERE id=? AND store_id=?', [id, storeId]);
+    if (rows.isEmpty) return _fail('not_found', '订单不存在', status: 404);
+    final amount = _i(rows.first['amount_cents']);
+    final isMutual = _i(rows.first['is_mutual']) == 1;
+    final status = _s(rows.first['status']);
+    if (status == 'cancelled') return _fail('cancelled', '订单已取消，不能收款', status: 409);
+    if (isMutual) {
+      // 互勉 0 元：不产生收款流水，只标记已确认
+      db.execute('UPDATE event_order SET paid_at=NULL, status=?, updated_at=? WHERE id=?',
+          [status == 'pending' ? 'confirmed' : status, _now(), id]);
+      return _ok({'id': id, 'amountCents': 0, 'mutual': true});
+    }
+    if (alreadyPaid('event', id) || _s(rows.first['paid_at']).isNotEmpty) {
+      return _fail('already_paid', '这单已经收过款了', status: 409);
+    }
+    recordPayment('event', id, amount, channel: channel);
+    db.execute('UPDATE event_order SET paid_at=?, pay_channel=?, status=?, updated_at=? WHERE id=?',
+        [_now(), channel, status == 'pending' ? 'confirmed' : status, _now(), id]);
+    writeAudit(db,
+        storeId: storeId,
+        operatorId: SessionStore(db).validate(tokenFromCookies(req.headers['cookie'])),
+        action: 'event.collect',
+        entityType: 'event_order',
+        entityId: id,
+        after: {'amountCents': amount, 'channel': channel});
+    return _ok({'id': id, 'amountCents': amount, 'channel': channel, 'paidAt': _now()});
+  }
 
   router.post('/api/v1/track2/photo-orders/<id>/status', (Request req, String id) async {
     if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
@@ -232,6 +300,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         [status, _now(), id, storeId]);
     return _ok({'id': id, 'status': status});
   });
+
+  router.post('/api/v1/track2/photo-orders/<id>/collect',
+      (Request req, String id) => collectPayment(req, id, 'photo'));
 
   router.post('/api/v1/track2/photo-orders/<id>/remark', (Request req, String id) async {
     if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);
@@ -293,7 +364,6 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       db.execute('ROLLBACK');
       return _fail('create_failed', '$e', status: 500);
     }
-    if (!mutual) recordPayment('event', id, amount);
     return _ok({
       'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
       'amountCents': amount, 'status': 'pending', 'isMutual': mutual,
@@ -341,6 +411,8 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'expectedShots': _i(r['expected_shots']),
           'amountCents': _i(r['amount_cents']),
           'isMutual': _i(r['is_mutual']) == 1,
+          'paidAt': _s(r['paid_at']),
+          'payChannel': _s(r['pay_channel']),
           'status': r['status'],
           'adminRemark': _s(r['admin_remark']),
           'createdAt': r['created_at'],
@@ -374,6 +446,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     }
     return _ok({'id': id, 'status': status});
   });
+
+  router.post('/api/v1/track2/event-orders/<id>/collect',
+      (Request req, String id) => collectPayment(req, id, 'event'));
 
   router.post('/api/v1/track2/event-orders/<id>/remark', (Request req, String id) async {
     if (!authed(req)) return _fail('unauthorized', '未登录', status: 401);

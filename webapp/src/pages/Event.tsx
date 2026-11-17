@@ -63,12 +63,12 @@ export default function EventPage() {
           phone: form.phone, cosName: form.cosName, series: form.series,
           expectedShots: shots, remark: form.remark,
           isMutual: r.isMutual,
-          amount: r.amountCents / 100, payMethod: 'online',
+          amount: r.amountCents / 100, payMethod: 'offline',
           status: 'pending', adminRemark: '',
           createdAt: new Date().toISOString(),
         })
         load()
-        toast.push('名额已锁定，请保存场照凭证')
+        toast.push('已提交，店家确认后会联系你付款')
         window.scrollTo({ top: 0, behavior: 'smooth' })
       }
     } catch (err) {
@@ -230,13 +230,13 @@ export default function EventPage() {
                       ¥{((active?.pricePerShot ?? 0) * (Number(form.expectedShots) || 0)).toFixed(0)}
                     </span>
                   </div>
-                  <div className="note mt12">支付方式：在线支付（mock）</div>
+                  <div className="note mt12">提交后店家会联系你确认档期与付款，到店付款即可</div>
                 </>
               )}
               <Button block className="mt12" loading={submitting} disabled={!slot || slot.left <= 0} onClick={submit}>
                 {!slot || slot.left <= 0
                   ? '请选择有剩余名额的时段'
-                  : form.mutual ? '确认互勉预约（免费）' : '确认预约并支付'}
+                  : form.mutual ? '提交互勉预约（免费）' : '提交预约（待店家确认）'}
               </Button>
             </div>
           </div>

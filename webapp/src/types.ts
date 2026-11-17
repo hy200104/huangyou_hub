@@ -6,7 +6,7 @@ export type RechargeStatus = 'pending' | 'paid' | 'closed'
 export type UserStatus = 'active' | 'disabled'
 
 /** 支付方式（下单时） */
-export type PayMethod = 'online' | 'times_card'
+export type PayMethod = 'online' | 'offline' | 'times_card' | 'wechat' | 'alipay' | 'cash'
 /** 充值时用的支付渠道 */
 export type RechargeChannel = 'wechat' | 'alipay' | 'card'
 
@@ -77,6 +77,7 @@ export interface PhotoShootBooking {
   period: 'morning' | 'afternoon' | 'evening'
   costume: string
   referenceUrl: string
+  paidAt?: string
   amount: number
   payMethod: PayMethod
   status: PhotoBookingStatus
@@ -122,6 +123,7 @@ export interface EventBooking {
   expectedShots: number
   remark: string
   isMutual?: boolean
+  paidAt?: string
   amount: number
   payMethod: PayMethod
   status: EventBookingStatus

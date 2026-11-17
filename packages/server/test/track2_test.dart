@@ -58,9 +58,42 @@ void main() {
       expect(d['amountCents'], 16000, reason: '¥80/小时 × 2 小时');
       expect(d['orderNo'], startsWith('PH'));
 
+      // 下单只是待确认，还没收钱
+      expect(db.select('SELECT COUNT(*) AS c FROM track2_payment').first['c'], 0,
+          reason: '下单不收钱，等店家确认后再入账');
+
+      // 店家确认收款
+      final c = await post('/api/v1/track2/photo-orders/${d['id']}/collect', {'channel': 'wechat'});
+      expect(c.statusCode, 200, reason: await c.readAsString());
+
       final pay = db.select('SELECT * FROM track2_payment').single;
       expect(pay['order_kind'], 'photo');
       expect(pay['amount_cents'], 16000);
+      expect(pay['channel'], 'wechat');
+    });
+
+    test('同一单不能重复收款', () async {
+      final r = await post('/api/v1/track2/photo-orders', {
+        'customerName': '林小满', 'phone': '13800001234', 'wechat': '123456789',
+      });
+      final id = body(await r.readAsString())['data']['id'] as String;
+      final first = await post('/api/v1/track2/photo-orders/$id/collect', {'channel': 'cash'});
+      expect(first.statusCode, 200);
+      final again = await post('/api/v1/track2/photo-orders/$id/collect', {'channel': 'cash'});
+      expect(again.statusCode, 409, reason: '重复收款必须拒绝');
+      expect(db.select('SELECT COUNT(*) AS c FROM track2_payment').first['c'], 1);
+    });
+
+    test('收款后订单带上 paidAt，列表里能看出已收', () async {
+      final r = await post('/api/v1/track2/photo-orders', {
+        'customerName': '林小满', 'phone': '13800001234', 'wechat': '123456789',
+      });
+      final id = body(await r.readAsString())['data']['id'] as String;
+      await post('/api/v1/track2/photo-orders/$id/collect', {'channel': 'alipay'});
+      final list = body(await (await get('/api/v1/track2/photo-orders')).readAsString())['data'];
+      final row = (list['items'] as List).firstWhere((x) => x['id'] == id);
+      expect(row['paidAt'], isNotEmpty);
+      expect(row['payChannel'], 'alipay');
     });
 
     test('手机号不合法 → 400', () async {
@@ -117,10 +150,12 @@ void main() {
       final mid = db.select('SELECT id FROM member').first['id'] as String;
       await post('/api/v1/members/$mid/recharge', {'planId': 'plan-normal', 'channel': 'wechat'});
 
-      // 轨道二下单
-      await post('/api/v1/track2/photo-orders', {
+      // 轨道二下单 + 确认收款
+      final pr = await post('/api/v1/track2/photo-orders', {
         'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
       });
+      final pid = body(await pr.readAsString())['data']['id'];
+      await post('/api/v1/track2/photo-orders/$pid/collect', {'channel': 'wechat'});
 
       final studioCash = db.select(
         "SELECT COUNT(*) AS c FROM payment_record WHERE biz_type='recharge'",

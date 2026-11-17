@@ -82,8 +82,17 @@ bool _looksLikeId(String s) =>
   }
   if (words.isEmpty) return null;
 
-  // admin 只是前缀，去掉；把资源名换成单数
-  var list = words.where((w) => w != 'admin' && w != 'public').toList();
+  // 这些前缀只是路由分组，去掉；资源名统一成规范名
+  const rename = {
+    'event-orders': 'event_order',
+    'photo-orders': 'photo_order',
+    'events': 'show_event',
+    'slots': 'show_slot',
+  };
+  var list = words
+      .where((w) => w != 'admin' && w != 'public' && w != 'track2')
+      .map((w) => rename[w] ?? w)
+      .toList();
   if (list.isEmpty) return null;
   final first = list.first;
   final entity = first.endsWith('ies')
@@ -145,6 +154,8 @@ Future<Response> auditMutation(
   final info = describeMutation(path, method);
   if (info == null) return res;
   if (_explicitlyLogged.contains(info.action)) return res;
+  // 收款在 collectPayment 里已经写了带金额的审计
+  if (info.action.endsWith('.collect')) return res;
 
   final staffId = (req.context['staffId'] as String?) ??
       (sessions ?? SessionStore(db)).validate(tokenFromCookies(req.headers['cookie']));

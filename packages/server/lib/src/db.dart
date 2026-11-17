@@ -118,6 +118,12 @@ Database openStudioDb({String? path, String? docsDir}) {
   // 正片按小时计价
   _ensureColumn(db, 'photo_order', 'hours', 'INTEGER NOT NULL DEFAULT 2');
   _ensureColumn(db, 'event_order', 'is_mutual', 'INTEGER NOT NULL DEFAULT 0');
+  // 正片/场照：下单只是「待确认」，店家确认收款后才写收款流水
+  _ensureColumn(db, 'photo_order', 'paid_at', 'TEXT');
+  _ensureColumn(db, 'photo_order', 'pay_channel', 'TEXT');
+  _ensureColumn(db, 'event_order', 'paid_at', 'TEXT');
+  _ensureColumn(db, 'event_order', 'pay_channel', 'TEXT');
+  _relaxTrack2Channel(db);
   // 影棚预约的支付方式：在线支付 / 会员卡
   _ensureColumn(db, 'booking', 'pay_method', "TEXT NOT NULL DEFAULT 'online'");
   _dropServiceItemFk(db);
@@ -526,5 +532,46 @@ void _ensureColumn(Database db, String table, String column, String decl) {
     db.execute('ALTER TABLE $table ADD COLUMN $column $decl');
   } catch (e) {
     stderr.writeln('[补列跳过] $table.$column: $e');
+  }
+}
+
+/// 老库的 track2_payment.channel 只允许 wechat/alipay/mock，
+/// 线下现金收款也要能记，这里重建表把约束放开。
+void _relaxTrack2Channel(Database db) {
+  final exists = db.select(
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='track2_payment' LIMIT 1",
+  ).isNotEmpty;
+  if (!exists) return;
+  final ddl = db.select(
+    "SELECT sql FROM sqlite_master WHERE type='table' AND name='track2_payment'",
+  ).first['sql'] as String?;
+  if (ddl == null || !ddl.contains("'mock'")) return; // 已经放开了
+
+  db.execute('BEGIN IMMEDIATE');
+  try {
+    db.execute('ALTER TABLE track2_payment RENAME TO track2_payment_old');
+    db.execute("""
+      CREATE TABLE track2_payment (
+        id           TEXT PRIMARY KEY,
+        store_id     TEXT NOT NULL REFERENCES store(id),
+        order_kind   TEXT NOT NULL CHECK (order_kind IN ('photo','event')),
+        order_id     TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        channel      TEXT NOT NULL DEFAULT 'wechat',
+        status       TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('paid','refunded')),
+        created_at   TEXT NOT NULL
+      )
+    """);
+    db.execute(
+      'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
+      "SELECT id, store_id, order_kind, order_id, amount_cents, "
+      "CASE WHEN channel='mock' THEN 'wechat' ELSE channel END, status, created_at "
+      'FROM track2_payment_old',
+    );
+    db.execute('DROP TABLE track2_payment_old');
+    db.execute('COMMIT');
+  } catch (e) {
+    db.execute('ROLLBACK');
+    stderr.writeln('[放宽收款渠道失败] $e');
   }
 }
