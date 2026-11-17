@@ -74,7 +74,9 @@ export interface PhotoShootBooking {
   theme: string
   scene: 'indoor' | 'outdoor' | 'both'
   date: string
-  period: 'morning' | 'afternoon' | 'evening'
+  startTime: string
+  endTime: string
+  period?: 'morning' | 'afternoon' | 'evening'
   costume: string
   referenceUrl: string
   paidAt?: string

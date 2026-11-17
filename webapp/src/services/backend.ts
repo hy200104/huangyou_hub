@@ -429,7 +429,8 @@ export interface BackendShowEvent {
 export interface BackendPhotoOrder {
   id: string; orderNo: string; serviceName: string
   customerName: string; phone: string; theme: string; date: string
-  period: string; amountCents: number; status: string
+  period: string; startTime?: string; endTime?: string
+  amountCents: number; status: string
   adminRemark: string; createdAt: string
 }
 
@@ -446,7 +447,8 @@ export const backendTrack2 = {
 
   createPhotoOrder: (f: {
     customerName: string; phone: string
-    theme: string; scene: string; date: string; period: string
+    theme: string; scene: string; date: string
+    startTime: string; endTime: string
     costume: string; hours: number; wechat: string
   }) => post<{
     id: string; orderNo: string; amountCents: number
@@ -547,6 +549,8 @@ export function toPhotoBooking(o: BackendPhotoOrder): PhotoShootBooking {
     scene: 'both',
     date: o.date,
     period: PERIOD_TEXT[o.period] ?? 'afternoon',
+    startTime: o.startTime ?? '',
+    endTime: o.endTime ?? '',
     costume: '',
     referenceUrl: '',
     amount: o.amountCents / 100,

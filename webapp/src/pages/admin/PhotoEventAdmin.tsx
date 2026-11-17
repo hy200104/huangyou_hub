@@ -30,6 +30,12 @@ const EVENT_STATUS = [
 ]
 const PERIOD: Record<string, string> = { morning: '上午', afternoon: '下午', evening: '晚上' }
 
+/** 有具体起止时间就用时间，老单没有就退回时段文字 */
+function whenText(r: { date: string; startTime?: string; endTime?: string; period?: string }) {
+  if (r.startTime && r.endTime) return `${r.date} ${r.startTime}–${r.endTime}`
+  return `${r.date} ${r.period ? PERIOD[r.period] : ''}`.trim()
+}
+
 export default function PhotoEventAdmin() {
   const [photoPrice, setPhotoPrice] = useState('80')
   const [photoName, setPhotoName] = useState('正片拍摄')
@@ -151,7 +157,7 @@ export default function PhotoEventAdmin() {
     { key: 'no', title: '订单号', render: (r) => <span className="code fs13">{r.orderNo}</span> },
     { key: 'cust', title: '客户', render: (r) => <div>{r.contactName}<div className="muted fs12">{r.phone}</div></div> },
     { key: 'sv', title: '拍摄类型', render: (r) => r.serviceName || '正片' },
-    { key: 'date', title: '拍摄时间', render: (r) => `${r.date} ${PERIOD[r.period]}` },
+    { key: 'date', title: '拍摄时间', render: (r) => whenText(r) },
     {
       key: 'amount', title: '金额', align: 'right', render: (r) => (
         <span>
@@ -344,7 +350,7 @@ export default function PhotoEventAdmin() {
               if (!photoRows) return
               csvDownload('正片预约.csv', [
                 ['订单号', '客户', '手机', '拍摄类型', '日期', '时段', '金额', '状态'],
-                ...photoRows.map((r) => [r.orderNo, r.contactName, r.phone, r.serviceName, r.date, PERIOD[r.period], r.amount, r.status]),
+                ...photoRows.map((r) => [r.orderNo, r.contactName, r.phone, r.serviceName, whenText(r), r.amount, r.status]),
               ])
               toast.push('已导出 CSV')
             }}><Download size={14} /> 导出</Button>
@@ -704,8 +710,8 @@ export default function PhotoEventAdmin() {
             <div className="kv"><span className="k">拍摄类型</span><span className="v">{pDetail.serviceName}</span></div>
             <div className="kv"><span className="k">客户</span><span className="v">{pDetail.contactName} · {pDetail.phone} · 微信 {pDetail.wechat || '—'}</span></div>
             <div className="kv"><span className="k">主题</span><span className="v">{pDetail.theme}</span></div>
-            <div className="kv"><span className="k">场景</span><span className="v">{pDetail.scene === 'indoor' ? '内景' : pDetail.scene === 'outdoor' ? '外景' : '均可'}</span></div>
-            <div className="kv"><span className="k">时间</span><span className="v">{pDetail.date} · {PERIOD[pDetail.period]}</span></div>
+            <div className="kv"><span className="k">场景</span><span className="v">{pDetail.scene === 'indoor' ? '棚拍' : pDetail.scene === 'outdoor' ? '外景' : '均可'}</span></div>
+            <div className="kv"><span className="k">时间</span><span className="v">{whenText(pDetail)}</span></div>
             <div className="kv"><span className="k">服装 / 角色</span><span className="v">{pDetail.costume || '—'}</span></div>
             <div className="kv"><span className="k">参考样片</span><span className="v" style={{ maxWidth: 300 }}>{pDetail.referenceUrl || '—'}</span></div>
             <div className="kv"><span className="k">金额</span><span className="v gold">¥{pDetail.amount}</span></div>

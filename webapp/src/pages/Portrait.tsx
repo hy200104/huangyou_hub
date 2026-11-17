@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Info } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { backendConfig, backendTrack2 } from '../services/backend'
 import { addDays, ymd } from '../services/util'
 import type { PhotoShootBooking } from '../types'
@@ -8,16 +8,19 @@ import PhotoPayCard from '../components/PhotoPayCard'
 import { Button, Field, Input } from '../components/ui'
 import { useToast } from '../components/Toast'
 
-const PERIODS: { v: PhotoShootBooking['period']; label: string; hint: string }[] = [
-  { v: 'morning', label: '上午', hint: '9:00 – 12:00' },
-  { v: 'afternoon', label: '下午', hint: '13:00 – 17:00' },
-  { v: 'evening', label: '晚上', hint: '18:00 – 21:00' },
-]
 const SCENES: { v: PhotoShootBooking['scene']; label: string }[] = [
-  { v: 'indoor', label: '内景' },
+  { v: 'indoor', label: '棚拍' },
   { v: 'outdoor', label: '外景' },
   { v: 'both', label: '均可' },
 ]
+// 允许的拍摄时间范围（店内营业时间），仅作提示与范围校验
+const DAY_START = '09:00'
+const DAY_END = '22:00'
+
+function toMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
 const PHONE_RE = /^1[3-9]\d{9}$/
 
 export default function Portrait() {
@@ -26,11 +29,11 @@ export default function Portrait() {
   const [serviceName, setServiceName] = useState('正片拍摄')
   const [form, setForm] = useState({
     date: ymd(addDays(3)),
-    period: 'afternoon' as PhotoShootBooking['period'],
+    startTime: '14:00',
+    endTime: '16:00',
     theme: '',
     scene: 'indoor' as PhotoShootBooking['scene'],
     costume: '',
-    hours: '2',
     contactName: '',
     phone: '',
     wechat: '',
@@ -48,16 +51,31 @@ export default function Portrait() {
       .catch(() => {})
   }, [])
 
-  const hours = Number(form.hours) || 0
+  // 时长由自定义时段算出来，客人不用另外填
+  const spanMinutes = toMinutes(form.endTime) - toMinutes(form.startTime)
+  const hours = spanMinutes > 0 ? spanMinutes / 60 : 0
   const amount = (unitCents * hours) / 100
+  const hoursLabel = hours === 0 ? '—'
+    : (Number.isInteger(hours) ? `${hours}` : hours.toFixed(1))
 
   const validate = () => {
     const e: Record<string, string> = {}
-    if (!form.theme.trim()) e.theme = '请填写拍摄主题'
+    if (!form.theme.trim()) e.theme = '请填写角色'
     if (!form.contactName.trim()) e.contactName = '请填写 CN'
     if (!PHONE_RE.test(form.phone)) e.phone = '手机号格式不正确'
     if (!form.date) e.date = '请选择日期'
-    if (!(hours >= 1 && hours <= 12)) e.hours = '时长需在 1–12 小时之间'
+    if (!form.startTime) e.startTime = '请选择开始时间'
+    if (!form.endTime) e.endTime = '请选择结束时间'
+    if (form.startTime && form.endTime && spanMinutes <= 0) {
+      e.endTime = '结束时间要晚于开始时间'
+    } else if (spanMinutes > 0 && spanMinutes < 30) {
+      e.endTime = '至少拍 30 分钟'
+    } else if (spanMinutes > 12 * 60) {
+      e.endTime = '单次预约最长 12 小时'
+    } else if (spanMinutes > 0 &&
+      (toMinutes(form.startTime) < toMinutes(DAY_START) || toMinutes(form.endTime) > toMinutes(DAY_END))) {
+      e.startTime = `拍摄时间请在 ${DAY_START}–${DAY_END} 之间`
+    }
     if (!form.wechat.trim()) e.wechat = '请填写 QQ'
     setErrors(e)
     return Object.keys(e).length === 0
@@ -69,14 +87,16 @@ export default function Portrait() {
     try {
       const r = await backendTrack2.createPhotoOrder({
         customerName: form.contactName, phone: form.phone, wechat: form.wechat,
-        theme: form.theme, scene: form.scene, date: form.date, period: form.period,
+        theme: form.theme, scene: form.scene, date: form.date,
+        startTime: form.startTime, endTime: form.endTime,
         costume: form.costume, hours,
       })
       setDone({
         id: r.id, orderNo: r.orderNo,
         serviceName,
         userId: '', contactName: form.contactName, phone: form.phone, wechat: form.wechat,
-        theme: form.theme, scene: form.scene, date: form.date, period: form.period,
+        theme: form.theme, scene: form.scene, date: form.date,
+        startTime: form.startTime, endTime: form.endTime,
         costume: form.costume, referenceUrl: '',
         amount: r.amountCents / 100, payMethod: 'online', status: 'pending',
         adminRemark: '', createdAt: new Date().toISOString(),
@@ -100,9 +120,12 @@ export default function Portrait() {
           <div className="note gold" style={{ textAlign: 'left' }}>
             <div className="kv"><span className="k">订单号</span><span className="v code">{done.orderNo}</span></div>
             <div className="kv"><span className="k">拍摄服务</span><span className="v">{done.serviceName}</span></div>
-            <div className="kv"><span className="k">主题</span><span className="v">{done.theme}</span></div>
+            <div className="kv"><span className="k">角色</span><span className="v">{done.theme}</span></div>
             <div className="kv"><span className="k">场景</span><span className="v">{SCENES.find((s) => s.v === done.scene)?.label}</span></div>
-            <div className="kv"><span className="k">日期</span><span className="v">{done.date} · {PERIODS.find((p) => p.v === done.period)?.label}</span></div>
+            <div className="kv">
+              <span className="k">时段</span>
+              <span className="v">{done.date} {done.startTime}–{done.endTime}</span>
+            </div>
             <div className="kv"><span className="k">金额</span><span className="v gold">¥{done.amount.toFixed(2)}</span></div>
           </div>
           {done.id && (
@@ -131,33 +154,44 @@ export default function Portrait() {
       <p className="sub mb16">选好服务、填好需求，我们安排摄影师上门/到店拍摄。</p>
 
       <div className="card card-pad">
-        <div className="h3">拍摄时长与价格</div>
+        <div className="h3">拍摄时段与价格</div>
         <div className="pkg on" style={{ padding: 16, textAlign: 'left' }}>
           <div className="row-between">
             <b>{serviceName}</b>
             <span className="gold">¥{(unitCents / 100).toFixed(0)} / 小时</span>
           </div>
           <div className="form-2col mt12">
-            <Field label="拍摄时长（小时）" required error={errors.hours}>
-              <Input type="number" min={1} value={form.hours} error={!!errors.hours}
-                onChange={(v) => setForm({ ...form, hours: v })} />
+            <Field label="拍摄日期" required error={errors.date}>
+              <input className="input" type="date" min={ymd(new Date())} value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })} />
             </Field>
             <Field label="合计">
               <div className="gold" style={{ fontSize: 22, fontWeight: 600, paddingTop: 6 }}>
                 ¥{amount.toFixed(0)}
               </div>
             </Field>
+            <Field label="开始时间" required error={errors.startTime}>
+              <input className="input" type="time" step={1800} value={form.startTime}
+                onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+            </Field>
+            <Field label="结束时间" required error={errors.endTime}>
+              <input className="input" type="time" step={1800} value={form.endTime}
+                onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
+            </Field>
           </div>
-          <div className="muted fs12 mt8">价格 = 单价 ¥{(unitCents / 100).toFixed(0)} × {hours} 小时 · 含妆造与后期</div>
+          <div className="muted fs12 mt8">
+            {form.startTime}–{form.endTime} · 共 {hoursLabel} 小时 ·
+            价格 = ¥{(unitCents / 100).toFixed(0)} × {hoursLabel} 小时 · 含妆造与后期
+          </div>
         </div>
       </div>
 
       <div className="card card-pad mt16">
         <div className="h3">拍摄需求</div>
         <div className="form-2col" >
-          <Field label="拍摄主题" required error={errors.theme}>
+          <Field label="角色" required error={errors.theme}>
             <Input value={form.theme} error={!!errors.theme}
-              onChange={(v) => setForm({ ...form, theme: v })} placeholder="如：秋日胶片 / 国风" />
+              onChange={(v) => setForm({ ...form, theme: v })} placeholder="如：明日香 / 刻晴 / 原创角色" />
           </Field>
           <Field label="场景">
             <select className="input" value={form.scene}
@@ -165,18 +199,8 @@ export default function Portrait() {
               {SCENES.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
             </select>
           </Field>
-          <Field label="期望日期" required error={errors.date}>
-            <input className="input" type="date" value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })} />
-          </Field>
-          <Field label="时段">
-            <select className="input" value={form.period}
-              onChange={(e) => setForm({ ...form, period: e.target.value as PhotoShootBooking['period'] })}>
-              {PERIODS.map((p) => <option key={p.v} value={p.v}>{p.label}（{p.hint}）</option>)}
-            </select>
-          </Field>
-          <Field label="服装 / 角色">
-            <Input value={form.costume} onChange={(v) => setForm({ ...form, costume: v })} placeholder="如：风衣 / 自备" />
+          <Field label="服装">
+            <Input value={form.costume} onChange={(v) => setForm({ ...form, costume: v })} placeholder="如：自备 / 需要租借" />
           </Field>
         </div>
       </div>
@@ -198,10 +222,6 @@ export default function Portrait() {
           </Field>
         </div>
         <Button block loading={submitting} onClick={submit}>提交预约</Button>
-        <div className="note mt12">
-          <Info size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
-          提交后我们会安排摄影师并联系你确认。价格以所选服务为准。
-        </div>
       </div>
     </div>
   )

@@ -29,6 +29,32 @@ Response _fail(String code, String message, {int status = 400}) => Response(
     );
 
 int _i(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
+
+/// 小时数可能是 1.5，所以单独按 double 读
+double _d(Object? v) => (v is num) ? v.toDouble() : (double.tryParse('${v ?? 0}') ?? 0);
+
+/// 把 "9:00" / "09:00" / "09:00:00" 统一成 HH:mm；不合法返回空串
+String _normTime(Object? v) {
+  final raw = (v as String?)?.trim() ?? '';
+  if (raw.length < 4) return '';
+  final parts = raw.split(':');
+  if (parts.length < 2) return '';
+  final h = int.tryParse(parts[0]);
+  final m = int.tryParse(parts[1]);
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return '';
+  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+}
+
+/// 两个 HH:mm 之间的时长（小时，支持半小时）。结束 <= 开始返回 null
+double? _timeSpanHours(String start, String end) {
+  final sh = int.parse(start.substring(0, 2));
+  final sm = int.parse(start.substring(3, 5));
+  final eh = int.parse(end.substring(0, 2));
+  final em = int.parse(end.substring(3, 5));
+  final mins = (eh * 60 + em) - (sh * 60 + sm);
+  if (mins <= 0) return null;
+  return mins / 60;
+}
 String _s(Object? v) => v == null ? '' : '$v';
 String _now() => DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
 String _date() => DateTime.now().toIso8601String().substring(0, 10);
@@ -150,11 +176,26 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (unitCents <= 0) {
       return _fail('no_price', '正片单价还没设置，请先到后台设置', status: 409);
     }
-    final hours = int.tryParse((f['hours'] ?? '2').trim()) ?? 0;
-    if (hours < 1 || hours > 12) {
-      return _fail('bad_hours', '拍摄时长需在 1–12 小时之间');
+    // 拍摄时段：自定义起止时间（14:00-17:00），时长由区间算出来
+    final startTime = _normTime(f['startTime'] ?? f['start_time']);
+    final endTime = _normTime(f['endTime'] ?? f['end_time']);
+    double hours;
+    if (startTime.isNotEmpty && endTime.isNotEmpty) {
+      final span = _timeSpanHours(startTime, endTime);
+      if (span == null) {
+        return _fail('bad_time', '结束时间要晚于开始时间');
+      }
+      if (span < 0.5) return _fail('bad_time', '拍摄时长至少 30 分钟');
+      if (span > 12) return _fail('bad_time', '单次预约最长 12 小时');
+      hours = span;
+    } else {
+      // 老接口兼容：只传 hours
+      hours = (int.tryParse((f['hours'] ?? '2').trim()) ?? 0).toDouble();
+      if (hours < 1 || hours > 12) {
+        return _fail('bad_hours', '拍摄时长需在 1–12 小时之间');
+      }
     }
-    final priceCents = unitCents * hours;
+    final priceCents = (unitCents * hours).round();
     final qq = (f['wechat'] ?? '').trim();
     if (qq.isEmpty) return _fail('bad_qq', '请填写 QQ');
 
@@ -172,8 +213,12 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     // 主题必填
     final theme = (f['theme'] ?? '').trim();
     if (theme.isEmpty) return _fail('bad_theme', '请填写拍摄主题');
-    // 时段只接受三个枚举值（以前靠数据库 CHECK 挡，会返回 500）
-    final period = (f['period'] ?? 'afternoon').trim();
+    // 时段归类：有具体时间就按开始时间推，没有就沿用传入值
+    var period = (f['period'] ?? 'afternoon').trim();
+    if (startTime.isNotEmpty) {
+      final h = int.tryParse(startTime.split(':').first) ?? 14;
+      period = h < 12 ? 'morning' : (h < 18 ? 'afternoon' : 'evening');
+    }
     if (!['morning', 'afternoon', 'evening'].contains(period)) {
       return _fail('bad_period', '时段不合法');
     }
@@ -188,12 +233,12 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     db.execute(
       'INSERT INTO photo_order (id, order_no, store_id, service_name, '
       'customer_name, phone, wechat, theme, scene, shoot_date, period, costume, hours, '
-      'amount_cents, status, created_at, updated_at) '
-      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'start_time, end_time, amount_cents, status, created_at, updated_at) '
+      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         id, no, storeId, _s(configOf(db, 'photo_service_name') ?? '正片拍摄'),
         name, phone, qq, theme, scene, dateStr, period,
-        f['costume'], hours, amount, 'pending', _now(), _now(),
+        f['costume'], hours, startTime, endTime, amount, 'pending', _now(), _now(),
       ],
     );
     writeAudit(db,
@@ -207,6 +252,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     return _ok({
       'id': id, 'orderNo': no, 'amountCents': amount,
       'hours': hours, 'unitPriceCents': unitCents, 'status': 'pending',
+      'startTime': startTime, 'endTime': endTime, 'period': period,
     });
   });
 
@@ -239,13 +285,15 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'id': r['id'],
           'orderNo': r['order_no'],
           'serviceName': _s(r['service_name']),
-          'hours': _i(r['hours']),
+          'hours': _d(r['hours']),
 
           'customerName': r['customer_name'],
           'phone': r['phone'],
           'theme': _s(r['theme']),
           'date': _s(r['shoot_date']),
           'period': _s(r['period']),
+          'startTime': _s(r['start_time']),
+          'endTime': _s(r['end_time']),
           'amountCents': _i(r['amount_cents']),
           'paidAt': _s(r['paid_at']),
           'payChannel': _s(r['pay_channel']),

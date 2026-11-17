@@ -131,6 +131,9 @@ Database openStudioDb({String? path, String? docsDir}) {
   // 顾客点了「我已完成付款」的时间（顾客端只能声明，最终由店家确认收款）
   _ensureColumn(db, 'event_order', 'paid_notified_at', 'TEXT');
   _ensureColumn(db, 'photo_order', 'paid_notified_at', 'TEXT');
+  // 正片改成自定义具体时段：14:00-17:00
+  _ensureColumn(db, 'photo_order', 'start_time', 'TEXT');
+  _ensureColumn(db, 'photo_order', 'end_time', 'TEXT');
   _relaxTrack2Channel(db);
   ensurePayTables(db);
   // 钱到了但单据不认（比如订单已取消）：记下来等退款

@@ -68,7 +68,9 @@ void mountTodoApi(Router router, AppContext ctx) {
         'orderNo': r['order_no'],
         'customerName': r['customer_name'],
         'phone': r['phone'] ?? '',
-        'when': '${r['shoot_date']} ${_periodLabel(r['period'])}',
+        'when': _s(r['start_time']).isNotEmpty && _s(r['end_time']).isNotEmpty
+            ? '${r['shoot_date']} ${r['start_time']}–${r['end_time']}'
+            : '${r['shoot_date']} ${_periodLabel(r['period'])}',
         'title': _s(r['theme']).isEmpty ? _s(r['service_name']) : r['theme'],
         'amountCents': _i(r['amount_cents']),
         'paidCents': paid ? _i(r['amount_cents']) : 0,
