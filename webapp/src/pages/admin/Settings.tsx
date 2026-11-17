@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { DatabaseBackup, MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
-import { backendBackup, backendConfig, backendStaff, backendUploads } from '../../services/backend'
+import { CreditCard, DatabaseBackup, MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { backendBackup, backendConfig, backendPay, backendStaff, backendUploads } from '../../services/backend'
 import { Button, Empty, Field, Input, Tag } from '../../components/ui'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
@@ -26,6 +26,10 @@ export default function Settings() {
   const [bk, setBk] = useState<Awaited<ReturnType<typeof backendBackup.status>> | null>(null)
   const [bkBusy, setBkBusy] = useState(false)
   const [bkResult, setBkResult] = useState<Awaited<ReturnType<typeof backendBackup.create>> | null>(null)
+  // 支付配置
+  const [pay, setPay] = useState<Awaited<ReturnType<typeof backendPay.config>> | null>(null)
+  const [payForm, setPayForm] = useState<Record<string, string>>({})
+  const [paySaving, setPaySaving] = useState(false)
 
   // 后台账号（白名单）
   const [staff, setStaff] = useState<{
@@ -45,6 +49,14 @@ export default function Settings() {
     backendBackup.status().then(setBk).catch(() => setBk(null))
   }, [])
   useEffect(() => { loadBackup() }, [loadBackup])
+
+  const loadPay = useCallback(() => {
+    backendPay.config().then((c) => {
+      setPay(c)
+      setPayForm((prev) => ({ ...prev, publicBaseUrl: c.publicBaseUrl || 'https://huangyou.win' }))
+    }).catch(() => setPay(null))
+  }, [])
+  useEffect(() => { loadPay() }, [loadPay])
 
 
 
@@ -185,6 +197,85 @@ export default function Settings() {
         }}>保存门店信息</Button>
         <div className="note mt12">
           怎么拿经纬度：打开腾讯地图 → 找到店铺位置 → 长按出现大头针 → 点「复制坐标」，粘贴到这里（先纬度后经度，逗号分隔的通常是「纬度,经度」）。
+        </div>
+      </div>
+
+      {/* ---------- 支付配置 ---------- */}
+      <div className="card card-pad">
+        <div className="row-between mb12" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div className="h3 row" style={{ gap: 8, margin: 0 }}>
+            <CreditCard size={16} /> 支付配置（微信 / 支付宝）
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <Tag tone={pay?.wechat.ready ? 'ok' : 'danger'}>微信{pay?.wechat.ready ? '已就绪' : '未配置'}</Tag>
+            <Tag tone={pay?.alipay.ready ? 'ok' : 'danger'}>支付宝{pay?.alipay.ready ? '已就绪' : '未配置'}</Tag>
+            <Tag tone={pay?.mockEnabled ? 'info' : 'danger'}>模拟{pay?.mockEnabled ? '已开' : '关闭'}</Tag>
+          </div>
+        </div>
+
+        <p className="sub mb12">
+          填好后顾客下单就能扫码付款，回调自动记账，不需要人工点「确认收款」。
+          联调阶段可以先打开「模拟支付」把流程跑通。
+        </p>
+
+        <Field label="公开访问地址" hint="拼回调地址用，必须外网能访问且是 HTTPS">
+          <Input value={payForm.publicBaseUrl ?? ''} onChange={(v) => setPayForm({ ...payForm, publicBaseUrl: v })}
+            placeholder="https://huangyou.win" />
+        </Field>
+
+        <div className="h3 mt16" style={{ fontSize: 14 }}>微信支付（Native 扫码）</div>
+        <div className="form-2col">
+          <Field label="商户号 mchid"><Input value={payForm.wechatMchId ?? pay?.wechat.mchId ?? ''}
+            onChange={(v) => setPayForm({ ...payForm, wechatMchId: v })} placeholder="1900000001" /></Field>
+          <Field label="AppID"><Input value={payForm.wechatAppId ?? pay?.wechat.appId ?? ''}
+            onChange={(v) => setPayForm({ ...payForm, wechatAppId: v })} placeholder="wx..." /></Field>
+          <Field label="证书序列号"><Input value={payForm.wechatSerialNo ?? pay?.wechat.serialNo ?? ''}
+            onChange={(v) => setPayForm({ ...payForm, wechatSerialNo: v })} placeholder="商户 API 证书序列号" /></Field>
+          <Field label={`APIv3 密钥${pay?.wechat.apiV3KeySet ? '（已设置，留空不改）' : ''}`}>
+            <Input type="password" value={payForm.wechatApiV3Key ?? ''}
+              onChange={(v) => setPayForm({ ...payForm, wechatApiV3Key: v })} placeholder="32 位" /></Field>
+        </div>
+        <Field label={`商户私钥 PEM${pay?.wechat.privateKeySet ? '（已设置，留空不改）' : ''}`}
+          hint="apiclient_key.pem 的内容，包含 BEGIN/END 行">
+          <textarea className="input" rows={3} value={payForm.wechatPrivateKey ?? ''}
+            onChange={(e) => setPayForm({ ...payForm, wechatPrivateKey: e.target.value })}
+            placeholder="-----BEGIN PRIVATE KEY-----" style={{ fontFamily: 'monospace', fontSize: 12 }} />
+        </Field>
+
+        <div className="h3 mt16" style={{ fontSize: 14 }}>支付宝（当面付）</div>
+        <Field label="应用 AppID"><Input value={payForm.alipayAppId ?? pay?.alipay.appId ?? ''}
+          onChange={(v) => setPayForm({ ...payForm, alipayAppId: v })} placeholder="2021000000000000" /></Field>
+        <Field label={`应用私钥 PEM${pay?.alipay.privateKeySet ? '（已设置，留空不改）' : ''}`}>
+          <textarea className="input" rows={3} value={payForm.alipayPrivateKey ?? ''}
+            onChange={(e) => setPayForm({ ...payForm, alipayPrivateKey: e.target.value })}
+            style={{ fontFamily: 'monospace', fontSize: 12 }} />
+        </Field>
+        <Field label={`支付宝公钥 PEM${pay?.alipay.publicKeySet ? '（已设置，留空不改）' : ''}`}>
+          <textarea className="input" rows={3} value={payForm.alipayPublicKey ?? ''}
+            onChange={(e) => setPayForm({ ...payForm, alipayPublicKey: e.target.value })}
+            style={{ fontFamily: 'monospace', fontSize: 12 }} />
+        </Field>
+
+        <div className="row-between mt12" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <label className="row fs13" style={{ gap: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={!!pay?.mockEnabled} style={{ width: 18, height: 18, accentColor: 'var(--gold)' }}
+              onChange={(e) => setPayForm({ ...payForm, mockEnabled: e.target.checked ? '1' : '0' })} />
+            打开模拟支付（联调用，不产生真实扣款）
+          </label>
+          <Button size="sm" disabled={paySaving} onClick={async () => {
+            setPaySaving(true)
+            try {
+              const r = await backendPay.saveConfig(payForm)
+              toast.push(`已保存 · 微信${r.wechatReady ? '就绪' : '未就绪'} · 支付宝${r.alipayReady ? '就绪' : '未就绪'}`)
+              setPayForm({ ...payForm, wechatApiV3Key: '', wechatPrivateKey: '', alipayPrivateKey: '', alipayPublicKey: '' })
+              loadPay()
+            } catch (e) { toast.push((e as Error).message, 'err') } finally { setPaySaving(false) }
+          }}>{paySaving ? '保存中…' : '保存支付配置'}</Button>
+        </div>
+
+        <div className="note mt12">
+          密钥只存在你自己的服务器数据库里，不会上传到任何第三方。
+          微信商户号需要营业执照 + 域名 ICP 备案，详见 <code>docs/PAYMENT.md</code>。
         </div>
       </div>
 

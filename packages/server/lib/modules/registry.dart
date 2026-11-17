@@ -4,6 +4,7 @@ import '../core/app_context.dart';
 import 'api/api_module.dart';
 import 'api/member_auth.dart';
 import 'api/backup.dart';
+import 'pay/pay_module.dart';
 import 'api/member_admin.dart';
 import 'api/member_config.dart';
 import 'api/member_plans.dart';
@@ -81,6 +82,7 @@ final List<ModuleDef> appModules = [
       mountMemberRechargeApi(router, ctx);
       mountMemberAdminApi(router, ctx);
       mountBackupApi(router, ctx);
+      mountPayModule(router, ctx);
       mountPromotionApi(router, ctx);
       mountAdminOpsApi(router, ctx);
       mountStudioAdminApi(router, ctx);
@@ -91,6 +93,8 @@ final List<ModuleDef> appModules = [
       mountOpsApi(router, ctx);
     },
     publicPaths: const {
+      // 支付：顾客下单出码、回调通知、扫码页都是无会话访问
+      '/api/v1/pay',
       '/api/v1/health', '/api/v1/login', '/api/v1/logout',
       '/api/v1/me', '/api/v1/overview', '/api/v1/studios',
       '/api/v1/members', '/api/v1/bookings', '/api/v1/intakes',

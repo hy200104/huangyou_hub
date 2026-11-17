@@ -1,0 +1,393 @@
+import 'dart:convert';
+
+import 'package:shelf/shelf.dart';
+import 'package:shelf_router/shelf_router.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+import '../../core/app_context.dart';
+import '../../core/http.dart';
+import '../../src/audit.dart';
+import '../../src/qr_svg.dart' show qrSvg;
+import '../../src/auth.dart';
+import 'alipay_channel.dart';
+import 'channel.dart';
+import 'mock_channel.dart';
+import 'wechat_channel.dart';
+
+/// 支付：下单出二维码 → 回调/轮询确认 → 自动入账。
+///
+/// 支持三个通道：
+///   wechat 微信 Native 扫码
+///   alipay 支付宝当面付
+///   mock   本地联调（后台开关控制，不产生真钱）
+void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
+  final db = ctx.db;
+  final store = sessions ?? SessionStore(db);
+  final storeId = ctx.storeId;
+
+  String cfg(String key) => (configOf(db, key) ?? '').trim();
+  String nowStr() => DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
+  String? staffOf(Request req) => store.validate(tokenFromCookies(req.headers['cookie']));
+
+  Response ok(Object? data) => Response.ok(
+        jsonEncode({'ok': true, 'data': data}),
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+  Response fail(String code, String msg, {int status = 400}) => Response(
+        status,
+        body: jsonEncode({'ok': false, 'error': {'code': code, 'message': msg}}),
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+
+  MockChannel mockCh() => MockChannel(
+        enabled: cfg('pay_mock_enabled') == '1',
+        baseUrl: cfg('public_base_url').isEmpty ? 'https://huangyou.win' : cfg('public_base_url'),
+      );
+  WechatChannel wechatCh() => WechatChannel(
+        mchId: cfg('wechat_mch_id'),
+        appId: cfg('wechat_app_id'),
+        apiV3Key: cfg('wechat_api_v3_key'),
+        serialNo: cfg('wechat_serial_no'),
+        privateKeyPem: cfg('wechat_private_key'),
+      );
+  AlipayChannel alipayCh() => AlipayChannel(
+        appId: cfg('alipay_app_id'),
+        privateKeyPem: cfg('alipay_private_key'),
+        publicKeyPem: cfg('alipay_public_key'),
+      );
+
+  PayChannel? channelOf(String code) => switch (code) {
+        'wechat' => wechatCh(),
+        'alipay' => alipayCh(),
+        'mock' => mockCh(),
+        _ => null,
+      };
+
+  /// 订单金额与业务校验，返回 (金额, 主题) 或 null
+  ({int amount, String subject})? orderInfo(String kind, String orderId) {
+    if (kind == 'event') {
+      final r = db.select(
+        'SELECT amount_cents, is_mutual, customer_name FROM event_order WHERE id=? AND store_id=?',
+        [orderId, storeId],
+      );
+      if (r.isEmpty) return null;
+      if ((r.first['is_mutual'] as int? ?? 0) == 1) return null; // 互勉免费，不用付款
+      return (amount: r.first['amount_cents'] as int, subject: '场照拍摄 · ${r.first['customer_name']}');
+    }
+    if (kind == 'photo') {
+      final r = db.select(
+        'SELECT amount_cents, customer_name FROM photo_order WHERE id=? AND store_id=?',
+        [orderId, storeId],
+      );
+      if (r.isEmpty) return null;
+      return (amount: r.first['amount_cents'] as int, subject: '正片拍摄 · ${r.first['customer_name']}');
+    }
+    return null;
+  }
+
+  /// 收款成功后的统一入账（幂等：同一单只入一次）
+  bool settleOrder(String kind, String orderId, int amountCents, String channel, String txnId) {
+    final paid = db.select(
+      "SELECT 1 FROM track2_payment WHERE order_kind=? AND order_id=? AND status='paid' LIMIT 1",
+      [kind, orderId],
+    ).isNotEmpty;
+    if (paid) return false;
+
+    db.execute(
+      'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
+      "VALUES (?,?,?,?,?,?,'paid',?)",
+      ['pay${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId, amountCents, channel, nowStr()],
+    );
+    final table = kind == 'event' ? 'event_order' : 'photo_order';
+    final nextStatus = kind == 'event' ? 'confirmed' : 'scheduled';
+    db.execute(
+      'UPDATE $table SET paid_at=?, pay_channel=?, status=CASE WHEN status=? THEN ? ELSE status END, '
+      'updated_at=? WHERE id=?',
+      [nowStr(), channel, 'pending', nextStatus, nowStr(), orderId],
+    );
+    db.execute(
+      'UPDATE pay_intent SET status=?, transaction_id=?, paid_at=? WHERE order_kind=? AND order_id=?',
+      ['paid', txnId, nowStr(), kind, orderId],
+    );
+    writeAudit(db,
+        storeId: storeId,
+        operatorId: null,
+        action: '$kind.pay_success',
+        entityType: table,
+        entityId: orderId,
+        after: {'amountCents': amountCents, 'channel': channel, 'txn': txnId},
+        terminal: 'api');
+    return true;
+  }
+
+  // ---------------- 可用通道 ----------------
+  router.get('/api/v1/pay/channels', (Request req) {
+    return ok([
+      {'code': 'wechat', 'name': '微信支付', 'ready': wechatCh().ready},
+      {'code': 'alipay', 'name': '支付宝', 'ready': alipayCh().ready},
+      {'code': 'mock', 'name': '模拟支付（联调）', 'ready': mockCh().ready},
+    ]);
+  });
+
+  // ---------------- 下单出二维码 ----------------
+  router.post('/api/v1/pay/intent', (Request req) async {
+    final f = await readForm(req);
+    final kind = (f['orderKind'] ?? '').trim();
+    final orderId = (f['orderId'] ?? '').trim();
+    final channelCode = (f['channel'] ?? 'wechat').trim();
+
+    if (!['event', 'photo'].contains(kind)) return fail('bad_kind', '订单类型不合法');
+    final info = orderInfo(kind, orderId);
+    if (info == null) return fail('not_found', '订单不存在，或这单不需要付款', status: 404);
+    if (info.amount <= 0) return fail('no_amount', '订单金额为 0，不需要付款');
+
+    final ch = channelOf(channelCode);
+    if (ch == null) return fail('bad_channel', '不支持的支付渠道');
+    if (!ch.ready) {
+      return fail('channel_not_ready', '${ch.code} 通道还没配置好，请先在后台填密钥', status: 409);
+    }
+
+    final outTradeNo = newOutTradeNo(kind == 'event' ? 'EV' : 'PH');
+    final base = cfg('public_base_url').isEmpty ? '' : cfg('public_base_url');
+    final notifyUrl = '$base/api/v1/pay/callback/$channelCode';
+
+    try {
+      final intent = await ch.create(
+        outTradeNo: outTradeNo,
+        amountCents: info.amount,
+        subject: info.subject,
+        notifyUrl: notifyUrl,
+      );
+      db.execute(
+        'INSERT INTO pay_intent (id, store_id, order_kind, order_id, out_trade_no, channel, '
+        'amount_cents, qr_content, status, expire_at, created_at) '
+        "VALUES (?,?,?,?,?,?,?,?,'pending',?,?)",
+        [
+          'pi${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId,
+          outTradeNo, channelCode, info.amount, intent.qrContent,
+          intent.expireAt.toIso8601String().replaceFirst('T', ' ').substring(0, 19),
+          nowStr(),
+        ],
+      );
+      return ok({
+        'outTradeNo': outTradeNo,
+        'channel': channelCode,
+        'amountCents': info.amount,
+        'qrContent': intent.qrContent,
+        'expireAt': intent.expireAt.toIso8601String(),
+      });
+    } on PayChannelException catch (e) {
+      return fail(e.code, e.message, status: 409);
+    } catch (e) {
+      return fail('pay_create_failed', '$e', status: 500);
+    }
+  });
+
+  // ---------------- 查单（前端轮询 + 掉单补偿）----------------
+  router.get('/api/v1/pay/intent/<outTradeNo>', (Request req, String outTradeNo) async {
+    final rows = db.select(
+      'SELECT * FROM pay_intent WHERE out_trade_no=? AND store_id=?', [outTradeNo, storeId],
+    );
+    if (rows.isEmpty) return fail('not_found', '支付单不存在', status: 404);
+    final row = rows.first;
+
+    if (row['status'] == 'pending') {
+      // 主动查单：用户付了但回调丢了的情况靠这里补
+      final ch = channelOf(row['channel'] as String);
+      if (ch != null && ch.ready) {
+        try {
+          final q = await ch.query(outTradeNo);
+          if (q.state == PayState.paid && q.paidAmountCents >= (row['amount_cents'] as int)) {
+            settleOrder(row['order_kind'] as String, row['order_id'] as String,
+                q.paidAmountCents, row['channel'] as String, q.transactionId ?? '');
+            db.execute('UPDATE pay_intent SET status=? WHERE out_trade_no=?', ['paid', outTradeNo]);
+            return ok({'status': 'paid', 'orderKind': row['order_kind'], 'orderId': row['order_id']});
+          }
+        } catch (_) {
+          // 查单失败不影响前端继续轮询
+        }
+      }
+    }
+
+    final fresh = db.select('SELECT status FROM pay_intent WHERE out_trade_no=?', [outTradeNo]).first;
+    return ok({
+      'status': fresh['status'],
+      'orderKind': row['order_kind'],
+      'orderId': row['order_id'],
+      'amountCents': row['amount_cents'],
+      'channel': row['channel'],
+    });
+  });
+
+  // ---------------- 微信回调 ----------------
+  router.post('/api/v1/pay/callback/wechat', (Request req) async {
+    final body = await req.readAsString();
+    final ch = wechatCh();
+    if (!ch.ready) return Response(500, body: 'channel not configured');
+    final cb = await ch.verifyCallback(headers: req.headers, body: body);
+    if (cb == null) return Response(400, body: jsonEncode({'code': 'FAIL', 'message': '验签失败'}));
+    final row = db.select('SELECT * FROM pay_intent WHERE out_trade_no=?', [cb.outTradeNo]);
+    if (row.isEmpty) return Response(404, body: jsonEncode({'code': 'FAIL'}));
+    settleOrder(row.first['order_kind'] as String, row.first['order_id'] as String,
+        cb.paidAmountCents, 'wechat', cb.transactionId);
+    return Response.ok(jsonEncode({'code': 'SUCCESS', 'message': '成功'}),
+        headers: {'content-type': 'application/json'});
+  });
+
+  // ---------------- 支付宝回调 ----------------
+  router.post('/api/v1/pay/callback/alipay', (Request req) async {
+    final body = await req.readAsString();
+    final ch = alipayCh();
+    if (!ch.ready) return Response(500, body: 'fail');
+    final cb = await ch.verifyCallback(headers: req.headers, body: body);
+    if (cb == null) return Response.ok('fail');
+    final row = db.select('SELECT * FROM pay_intent WHERE out_trade_no=?', [cb.outTradeNo]);
+    if (row.isEmpty) return Response.ok('fail');
+    settleOrder(row.first['order_kind'] as String, row.first['order_id'] as String,
+        cb.paidAmountCents, 'alipay', cb.transactionId);
+    return Response.ok('success');
+  });
+
+  // ---------------- 把二维码内容渲染成 SVG（前端 <img> 直接用）----------------
+  router.get('/api/v1/pay/qr', (Request req) {
+    final text = (req.url.queryParameters['text'] ?? '').trim();
+    if (text.isEmpty) return fail('bad_text', '缺少二维码内容');
+    if (text.length > 1024) return fail('too_long', '内容太长');
+    try {
+      final svg = qrSvg(text, scale: 6, quiet: 2);
+      return Response.ok(svg, headers: {
+        'content-type': 'image/svg+xml; charset=utf-8',
+        'cache-control': 'public, max-age=300',
+      });
+    } catch (e) {
+      return fail('qr_failed', '$e', status: 500);
+    }
+  });
+
+  // ---------------- 模拟支付：手机扫码打开就"付款成功" ----------------
+  router.get('/api/v1/pay/mock/<outTradeNo>', (Request req, String outTradeNo) async {
+    if (cfg('pay_mock_enabled') != '1') return fail('mock_disabled', '模拟支付未开启', status: 404);
+    final row = db.select('SELECT * FROM pay_intent WHERE out_trade_no=?', [outTradeNo]);
+    if (row.isEmpty) return fail('not_found', '支付单不存在', status: 404);
+    if (row.first['status'] == 'pending') {
+      settleOrder(row.first['order_kind'] as String, row.first['order_id'] as String,
+          row.first['amount_cents'] as int, 'mock', 'MOCK${DateTime.now().millisecondsSinceEpoch}');
+      db.execute('UPDATE pay_intent SET status=? WHERE out_trade_no=?', ['paid', outTradeNo]);
+    }
+    return Response.ok(
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+      '<div style="font:16px/1.7 -apple-system,sans-serif;padding:40px 20px;text-align:center">'
+      '<div style="font-size:44px">✅</div><h2>模拟支付成功</h2>'
+      '<p style="color:#666">这只是一次联调，没有真实扣款</p>'
+      '<p style="color:#999;font-size:13px">订单号 $outTradeNo</p></div>',
+      headers: {'content-type': 'text/html; charset=utf-8'},
+    );
+  });
+
+  // ---------------- 后台：支付配置 ----------------
+  router.get('/api/v1/admin/pay-config', (Request req) {
+    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
+    return ok({
+      'mockEnabled': cfg('pay_mock_enabled') == '1',
+      'publicBaseUrl': cfg('public_base_url'),
+      'wechat': {
+        'mchId': cfg('wechat_mch_id'),
+        'appId': cfg('wechat_app_id'),
+        'serialNo': cfg('wechat_serial_no'),
+        'apiV3KeySet': cfg('wechat_api_v3_key').isNotEmpty,
+        'privateKeySet': cfg('wechat_private_key').isNotEmpty,
+        'ready': wechatCh().ready,
+      },
+      'alipay': {
+        'appId': cfg('alipay_app_id'),
+        'privateKeySet': cfg('alipay_private_key').isNotEmpty,
+        'publicKeySet': cfg('alipay_public_key').isNotEmpty,
+        'ready': alipayCh().ready,
+      },
+    });
+  });
+
+  router.post('/api/v1/admin/pay-config', (Request req) async {
+    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+
+    void put(String key, String value) => db.execute(
+          'INSERT INTO app_config (key, value, updated_at) VALUES (?,?,?) '
+          'ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
+          [key, value, nowStr()],
+        );
+
+    const map = {
+      'publicBaseUrl': 'public_base_url',
+      'wechatMchId': 'wechat_mch_id',
+      'wechatAppId': 'wechat_app_id',
+      'wechatSerialNo': 'wechat_serial_no',
+      'wechatApiV3Key': 'wechat_api_v3_key',
+      'wechatPrivateKey': 'wechat_private_key',
+      'alipayAppId': 'alipay_app_id',
+      'alipayPrivateKey': 'alipay_private_key',
+      'alipayPublicKey': 'alipay_public_key',
+    };
+    for (final e in map.entries) {
+      if (!f.containsKey(e.key)) continue;
+      put(e.value, (f[e.key] ?? '').trim());
+    }
+    if (f.containsKey('mockEnabled')) {
+      put('pay_mock_enabled', (f['mockEnabled'] == '1' || f['mockEnabled'] == 'true') ? '1' : '0');
+    }
+
+    writeAudit(db,
+        storeId: storeId,
+        operatorId: staffOf(req),
+        action: 'pay.config',
+        entityType: 'app_config',
+        entityId: 'pay',
+        after: {'keys': f.keys.toList()});
+    return ok({'wechatReady': wechatCh().ready, 'alipayReady': alipayCh().ready, 'mockEnabled': cfg('pay_mock_enabled') == '1'});
+  });
+
+  // ---------------- 后台：支付流水 ----------------
+  router.get('/api/v1/admin/pay-intents', (Request req) {
+    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
+    final rows = db.select(
+      'SELECT * FROM pay_intent WHERE store_id=? ORDER BY created_at DESC LIMIT 50', [storeId],
+    );
+    return ok(rows
+        .map((r) => {
+              'outTradeNo': r['out_trade_no'],
+              'orderKind': r['order_kind'],
+              'orderId': r['order_id'],
+              'channel': r['channel'],
+              'amountCents': r['amount_cents'],
+              'status': r['status'],
+              'transactionId': r['transaction_id'],
+              'createdAt': r['created_at'],
+              'paidAt': r['paid_at'],
+            })
+        .toList());
+  });
+}
+
+/// 建表（放这里，db.dart 启动时调用）
+void ensurePayTables(Database db) {
+  db.execute('''
+    CREATE TABLE IF NOT EXISTS pay_intent (
+      id             TEXT PRIMARY KEY,
+      store_id       TEXT NOT NULL,
+      order_kind     TEXT NOT NULL CHECK (order_kind IN ('event','photo')),
+      order_id       TEXT NOT NULL,
+      out_trade_no   TEXT NOT NULL UNIQUE,
+      channel        TEXT NOT NULL,
+      amount_cents   INTEGER NOT NULL,
+      qr_content     TEXT NOT NULL,
+      status         TEXT NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending','paid','closed','refunded')),
+      transaction_id TEXT,
+      expire_at      TEXT,
+      paid_at        TEXT,
+      created_at     TEXT NOT NULL
+    )
+  ''');
+  db.execute('CREATE INDEX IF NOT EXISTS idx_pay_intent_order ON pay_intent(order_kind, order_id)');
+  db.execute('CREATE INDEX IF NOT EXISTS idx_pay_intent_status ON pay_intent(status, created_at)');
+}

@@ -812,3 +812,32 @@ export const backendBackup = {
     }
   }>('/api/v1/admin/backup', {}),
 }
+
+/** 支付 */
+export const backendPay = {
+  channels: () => call<{ code: string; name: string; ready: boolean }[]>('/api/v1/pay/channels'),
+
+  createIntent: (f: { orderKind: 'event' | 'photo'; orderId: string; channel: string }) =>
+    post<{
+      outTradeNo: string; channel: string; amountCents: number
+      qrContent: string; expireAt: string
+    }>('/api/v1/pay/intent', f),
+
+  status: (outTradeNo: string) =>
+    call<{ status: string; orderKind: string; orderId: string; amountCents: number; channel: string }>(
+      `/api/v1/pay/intent/${outTradeNo}`),
+
+  config: () => call<{
+    mockEnabled: boolean; publicBaseUrl: string
+    wechat: { mchId: string; appId: string; serialNo: string; apiV3KeySet: boolean; privateKeySet: boolean; ready: boolean }
+    alipay: { appId: string; privateKeySet: boolean; publicKeySet: boolean; ready: boolean }
+  }>('/api/v1/admin/pay-config'),
+
+  saveConfig: (f: Record<string, string>) => post<{ wechatReady: boolean; alipayReady: boolean; mockEnabled: boolean }>(
+    '/api/v1/admin/pay-config', f),
+
+  intents: () => call<{
+    outTradeNo: string; orderKind: string; orderId: string; channel: string
+    amountCents: number; status: string; createdAt: string; paidAt: string | null
+  }[]>('/api/v1/admin/pay-intents'),
+}

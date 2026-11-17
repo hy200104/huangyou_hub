@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:studio_data_local/studio_data_local.dart';
 
+import '../modules/pay/pay_module.dart' show ensurePayTables;
+
 /// 打开数据库；空库自动建表 + 灌初始数据。
 ///
 /// [docsDir] 指向仓库里的 docs/ 目录（含 schema.sql 与 seed.sql）。
@@ -124,6 +126,7 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'event_order', 'paid_at', 'TEXT');
   _ensureColumn(db, 'event_order', 'pay_channel', 'TEXT');
   _relaxTrack2Channel(db);
+  ensurePayTables(db);
   // 影棚预约的支付方式：在线支付 / 会员卡
   _ensureColumn(db, 'booking', 'pay_method', "TEXT NOT NULL DEFAULT 'online'");
   _dropServiceItemFk(db);
