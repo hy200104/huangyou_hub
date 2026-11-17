@@ -28,7 +28,6 @@ input,select,textarea{font:inherit}
 
 /* ============ 通用 ============ */
 .page{max-width:1240px;margin:0 auto;padding:34px 22px 80px}
-.page-wide{max-width:none}
 .h1{font-size:26px;font-weight:600;letter-spacing:.3px;margin:0 0 6px}
 .h2{font-size:18px;font-weight:600;margin:0 0 14px}
 .h3{font-size:15px;font-weight:600;margin:0 0 10px}
@@ -77,8 +76,6 @@ input,select,textarea{font:inherit}
 .card-head{display:flex;align-items:center;justify-content:space-between;
   padding:18px 22px;border-bottom:1px solid var(--line)}
 .card-body{padding:20px 22px}
-.glass{background:linear-gradient(180deg,rgba(26,29,36,.72),rgba(26,29,36,.55));
-  backdrop-filter:blur(10px);border:1px solid var(--line)}
 
 /* ============ 按钮 ============ */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;
@@ -259,9 +256,6 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   border:1px solid rgba(224,176,96,.36);font-size:12px}
 .member-balance{font-family:var(--serif);font-size:44px;letter-spacing:1px;
   color:var(--gold);line-height:1.1}
-.perk{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);
-  padding:7px 0}
-.perk svg{color:var(--gold);flex:none;margin-top:2px}
 .pkg{position:relative;padding:22px 20px;border-radius:16px;border:1px solid var(--line);
   background:linear-gradient(180deg,#1b1f27,#171a21);cursor:pointer;transition:.2s;
   text-align:center}
@@ -485,7 +479,6 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   .chart{height:150px;gap:6px}
 
   /* ---------- 页面底部浮动操作（预约提交按钮）---------- */
-  .sticky-submit{position:sticky;bottom:10px;z-index:5}
 
   /* ---------- 后台：顶栏紧凑、内容留白收窄 ---------- */
   .admin-top{height:auto;min-height:54px;padding:8px 12px;gap:10px;flex-wrap:wrap}

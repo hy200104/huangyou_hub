@@ -5,6 +5,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
+import '../../core/parse.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
 import 'times_hold.dart';
@@ -21,7 +22,6 @@ Response _fail(String code, String msg, {int status = 400}) => Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
-int _i(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
 
 void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
   final db = ctx.db;
@@ -45,34 +45,34 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       'WHERE store_id=? AND is_external=1 AND substr(created_at,1,10)=? GROUP BY channel',
       [storeId, d],
     );
-    final cashIn = byChannel.fold<int>(0, (a, r) => a + _i(r['s']));
+    final cashIn = byChannel.fold<int>(0, (a, r) => a + intOf(r['s']));
 
     // 营业收入：核销时确认
-    final revenue = _i(db.select(
+    final revenue = intOf(db.select(
       "SELECT COALESCE(SUM(total_amount_cents),0) AS s FROM settlement "
       "WHERE store_id=? AND status='settled' AND substr(settled_at,1,10)=?",
       [storeId, d],
     ).first['s']);
 
     // 次数消耗
-    final timesUsed = _i(db.select(
+    final timesUsed = intOf(db.select(
       "SELECT COALESCE(SUM(times_used),0) AS t FROM settlement "
       "WHERE store_id=? AND status='settled' AND substr(settled_at,1,10)=?",
       [storeId, d],
     ).first['t']);
 
     // 充值与核销单数
-    final rechargeCount = _i(db.select(
+    final rechargeCount = intOf(db.select(
       "SELECT COUNT(*) AS c FROM recharge_order WHERE store_id=? AND status='paid' "
       'AND substr(created_at,1,10)=?', [storeId, d],
     ).first['c']);
-    final settleCount = _i(db.select(
+    final settleCount = intOf(db.select(
       "SELECT COUNT(*) AS c FROM settlement WHERE store_id=? AND status='settled' "
       'AND substr(settled_at,1,10)=?', [storeId, d],
     ).first['c']);
 
     // 当天新预约（按创建时间）
-    final bookingCount = _i(db.select(
+    final bookingCount = intOf(db.select(
       'SELECT COUNT(*) AS c FROM booking WHERE store_id=? AND substr(created_at,1,10)=?',
       [storeId, d],
     ).first['c']);
@@ -98,17 +98,17 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       'bookingCount': bookingCount,
       'byChannel': byChannel.map((r) => {
         'channel': r['channel'],
-        'amountCents': _i(r['s']),
+        'amountCents': intOf(r['s']),
       }).toList(),
       'items': items.map((r) => {
         'id': r['id'],
         'orderNo': r['order_no'],
         'customerName': r['customer_name'],
         'studioName': r['studio_name'],
-        'revenueCents': _i(r['total_amount_cents']),
-        'timesUsed': _i(r['times_used']),
-        'depositAppliedCents': _i(r['deposit_applied_cents']),
-        'cashCents': _i(r['cash_amount_cents']),
+        'revenueCents': intOf(r['total_amount_cents']),
+        'timesUsed': intOf(r['times_used']),
+        'depositAppliedCents': intOf(r['deposit_applied_cents']),
+        'cashCents': intOf(r['cash_amount_cents']),
         'settledAt': r['settled_at'],
       }).toList(),
     });
@@ -127,7 +127,7 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     final rows = db.select('SELECT * FROM booking WHERE id=? AND store_id=?', [id, storeId]);
     if (rows.isEmpty) return _fail('not_found', '预约不存在', status: 404);
     final b = rows.first;
-    final deposit = _i(b['deposit_paid_cents']);
+    final deposit = intOf(b['deposit_paid_cents']);
     if (deposit <= 0) return _fail('no_deposit', '该预约没有已收定金', status: 409);
     if (b['status'] == 'cancelled' && decision == 'refund' &&
         db.select("SELECT 1 FROM audit_log WHERE action='booking.deposit_refund' AND entity_id=?",
@@ -183,7 +183,7 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     final args = <Object>[storeId];
     if (action.isNotEmpty) { where.write(' AND a.action LIKE ?'); args.add('%$action%'); }
 
-    final total = _i(db.select(
+    final total = intOf(db.select(
       'SELECT COUNT(*) AS c FROM audit_log a WHERE $where', args,
     ).first['c']);
     final rows = db.select(
@@ -230,8 +230,8 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
         'title': b['studio_name'],
         'startAt': b['start_at'],
         'endAt': b['end_at'],
-        'amountCents': _i(b['total_amount_cents']),
-        'depositPaidCents': _i(b['deposit_paid_cents']),
+        'amountCents': intOf(b['total_amount_cents']),
+        'depositPaidCents': intOf(b['deposit_paid_cents']),
         'status': b['status'],
       });
     }
@@ -247,7 +247,7 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
         'orderNo': o['order_no'],
         'title': o['service_name'] ?? '',
         'date': o['shoot_date'] ?? '',
-        'amountCents': _i(o['amount_cents']),
+        'amountCents': intOf(o['amount_cents']),
         'status': o['status'],
       });
     }
@@ -266,7 +266,7 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
         'title': o['event_name'],
         'slotTime': o['time_range'],
         'voucherCode': o['voucher_code'],
-        'amountCents': _i(o['amount_cents']),
+        'amountCents': intOf(o['amount_cents']),
         'status': o['status'],
       });
     }

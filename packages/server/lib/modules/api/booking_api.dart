@@ -5,6 +5,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
+import '../../core/parse.dart';
 import '../../core/anti_abuse.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
@@ -28,7 +29,6 @@ Response _fail(String code, String msg, {int status = 400}) => Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
-int _i(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
 
 void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
   final db = ctx.db;
@@ -77,7 +77,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       'memberId': m['id'],
       'name': m['name'],
       'status': m['status'],
-      'timesBalance': batches.fold<int>(0, (a, b) => a + (_i(b['remaining_times']) - _i(b['held_times']))),
+      'timesBalance': batches.fold<int>(0, (a, b) => a + (intOf(b['remaining_times']) - intOf(b['held_times']))),
       'nearestExpiry': batches.isEmpty ? null : batches.first['expiry_date'],
     });
   });
@@ -122,7 +122,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       'SELECT price_per_hour_cents FROM studio WHERE id=? AND store_id=?', [studioId, storeId],
     );
     if (studioRow.isEmpty) return _fail('not_found', '影棚不存在', status: 404);
-    final unit = _i(studioRow.first['price_per_hour_cents']);
+    final unit = intOf(studioRow.first['price_per_hour_cents']);
     if (unit <= 0) return _fail('no_price', '该影棚还没设置价格，请先到后台设置', status: 409);
     // 按「档」计价：一档 2 小时，所以时长必须是 2 的整数倍
     if (hours % 2 != 0 || hours <= 0) {
@@ -246,11 +246,11 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
         'ORDER BY expiry_date',
         [b['member_id']],
       );
-      times = bs.fold<int>(0, (a, x) => a + (_i(x['remaining_times']) - _i(x['held_times'])));
+      times = bs.fold<int>(0, (a, x) => a + (intOf(x['remaining_times']) - intOf(x['held_times'])));
       batches = bs.map((x) => {
         'id': x['id'],
-        'remainingTimes': _i(x['remaining_times']) - _i(x['held_times']),
-        'unitValueCents': _i(x['unit_value_cents']),
+        'remainingTimes': intOf(x['remaining_times']) - intOf(x['held_times']),
+        'unitValueCents': intOf(x['unit_value_cents']),
         'expiryDate': x['expiry_date'],
       }).toList();
     }
@@ -268,11 +268,11 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       'endAt': b['end_at'],
       'settleMode': b['settle_mode'],
       'payMethod': b['pay_method'] ?? 'online',
-      'listAmountCents': _i(b['list_amount_cents']),
-      'depositPaidCents': _i(b['deposit_paid_cents']),
+      'listAmountCents': intOf(b['list_amount_cents']),
+      'depositPaidCents': intOf(b['deposit_paid_cents']),
       'status': b['status'],
       'settled': settled,
-      'timesHeld': _i(b['times_held']),
+      'timesHeld': intOf(b['times_held']),
       'timesBalance': times,
       'batches': batches,
     });
@@ -298,8 +298,8 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('bad_method', '请选择核销方式：用次数 或 收现金');
     }
 
-    final listAmount = _i(b['list_amount_cents']);
-    final depositPaid = _i(b['deposit_paid_cents']);
+    final listAmount = intOf(b['list_amount_cents']);
+    final depositPaid = intOf(b['deposit_paid_cents']);
     final memberId = b['member_id'] as String?;
 
     var batches = <TimesBatch>[];
@@ -319,9 +319,9 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
           .map((x) => TimesBatch(
                 id: x['id'] as String,
                 memberId: memberId,
-                totalTimes: _i(x['total_times']),
-                remainingTimes: _i(x['usable']),
-                unitValueCents: _i(x['unit_value_cents']),
+                totalTimes: intOf(x['total_times']),
+                remainingTimes: intOf(x['usable']),
+                unitValueCents: intOf(x['unit_value_cents']),
                 expiryDate: DateTime.parse(x['expiry_date'] as String),
                 status: BatchStatus.active,
               ))
@@ -344,7 +344,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       }
       // 默认扣「本单下单时冻结的档数」，允许店员手动改。
       // 以前默认 1，导致订 2 档只扣 1 次（白送次数）。
-      final heldTimes = _i(b['times_held']);
+      final heldTimes = intOf(b['times_held']);
       var want = int.tryParse(f['timesNeeded'] ?? '') ?? (heldTimes > 0 ? heldTimes : 1);
       if (want <= 0) want = heldTimes > 0 ? heldTimes : 1;
 

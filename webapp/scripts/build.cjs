@@ -7,9 +7,10 @@ const fs = require('fs')
 const path = require('path')
 
 const out = path.join(__dirname, '..', 'dist')
-fs.rmSync(out, { recursive: true, force: true })
+const watching = process.argv.includes('--watch')
+if (!watching) fs.rmSync(out, { recursive: true, force: true })
 
-esbuild.buildSync({
+const config = {
   entryPoints: [path.join(__dirname, '..', 'src', 'main.tsx')],
   bundle: true,
   outdir: out,
@@ -30,7 +31,19 @@ esbuild.buildSync({
     __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(5, 16).replace('T', ' ')),
   },
   logLevel: 'warning',
-})
+}
+
+// --watch：本地开发时改文件自动重建，产物不带哈希也够用
+if (watching) {
+  const ctx = esbuild.context({ ...config, entryNames: '[name]', chunkNames: 'chunk.[hash]' })
+  ctx.then(async (c) => {
+    await c.watch()
+    console.log('监听中… 改文件会自动重建到 dist/（Ctrl+C 退出）')
+  })
+  return
+}
+
+esbuild.buildSync(config)
 
 // 清掉任何 "* 2.js" 这类系统重名垃圾（历史上 scp/访达产生过）
 for (const f of fs.readdirSync(out)) {

@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -50,4 +49,3 @@ String? configOf(Database db, String key) {
   return r.isEmpty ? null : r.first['value'] as String?;
 }
 
-void logError(String message) => stderr.writeln(message);

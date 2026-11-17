@@ -104,7 +104,6 @@ Database openStudioDb({String? path, String? docsDir}) {
   // 展会可以跨天举办：event_date 是开始日，end_date 是结束日
   _ensureColumn(db, 'show_event', 'end_date', 'TEXT');
   db.execute('UPDATE show_event SET end_date = event_date WHERE end_date IS NULL');
-  _retirePhotoPackages(db);
   _retirePhotographers(db);
   _retireServiceItems(db);
   // 充值单支持「待确认」：确认到账前还没有会员
@@ -134,7 +133,6 @@ Database openStudioDb({String? path, String? docsDir}) {
   // 正片改成自定义具体时段：14:00-17:00
   _ensureColumn(db, 'photo_order', 'start_time', 'TEXT');
   _ensureColumn(db, 'photo_order', 'end_time', 'TEXT');
-  _relaxTrack2Channel(db);
   ensurePayTables(db);
   // 钱到了但单据不认（比如订单已取消）：记下来等退款
   _ensureColumn(db, 'pay_intent', 'anomaly', 'TEXT');
@@ -158,77 +156,6 @@ Database openStudioDb({String? path, String? docsDir}) {
 /// 必须重建表：SQLite 不能单独删除外键，留着外键而父表不存在，
 /// 以后插入订单会报 "no such table: main.photo_package"。
 /// 以 photo_package 是否存在作为幂等开关，跑过一次就不会再跑。
-void _retirePhotoPackages(Database db) {
-  final exists = db
-      .select("SELECT name FROM sqlite_master WHERE type='table' AND name='photo_package'");
-  if (exists.isEmpty) return;
-
-  // 摄影师已经退役过（photo_order 里没有 photographer_id），直接删套餐表即可
-  final hasPhotographerCol = db
-      .select("SELECT name FROM pragma_table_info('photo_order')")
-      .any((c) => c['name'] == 'photographer_id');
-  if (!hasPhotographerCol) {
-    db.execute('DROP TABLE IF EXISTS photo_package');
-    return;
-  }
-
-  db.execute('PRAGMA foreign_keys = OFF');
-  db.execute('BEGIN IMMEDIATE');
-  try {
-    db.execute('''
-      UPDATE photographer
-         SET price_cents = COALESCE(
-               (SELECT MIN(p.price_cents) FROM photo_package p
-                 WHERE p.photographer_id = photographer.id), price_cents, 0)
-       WHERE price_cents = 0
-    ''');
-
-    db.execute('''
-      CREATE TABLE photo_order_new (
-          id             TEXT PRIMARY KEY,
-          order_no       TEXT NOT NULL UNIQUE,
-          store_id       TEXT NOT NULL REFERENCES store(id),
-          photographer_id TEXT NOT NULL REFERENCES photographer(id),
-          customer_name  TEXT NOT NULL,
-          phone          TEXT NOT NULL,
-          wechat         TEXT,
-          theme          TEXT,
-          scene          TEXT CHECK (scene IN ('indoor','outdoor','both')),
-          shoot_date     TEXT,
-          period         TEXT CHECK (period IN ('morning','afternoon','evening')),
-          costume        TEXT,
-          reference_url  TEXT,
-          amount_cents   INTEGER NOT NULL,
-          status         TEXT NOT NULL DEFAULT 'pending'
-                         CHECK (status IN ('pending','scheduled','completed','cancelled')),
-          admin_remark   TEXT,
-          created_at     TEXT NOT NULL,
-          updated_at     TEXT NOT NULL
-      )
-    ''');
-    db.execute('''
-      INSERT INTO photo_order_new
-        (id, order_no, store_id, photographer_id, customer_name, phone, wechat, theme,
-         scene, shoot_date, period, costume, reference_url, amount_cents, status,
-         admin_remark, created_at, updated_at)
-      SELECT id, order_no, store_id, photographer_id, customer_name, phone, wechat, theme,
-             scene, shoot_date, period, costume, reference_url, amount_cents, status,
-             admin_remark, created_at, updated_at
-        FROM photo_order
-    ''');
-    db.execute('DROP TABLE photo_order');
-    db.execute('ALTER TABLE photo_order_new RENAME TO photo_order');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_photo_order ON photo_order(store_id, status, created_at)');
-    db.execute('DROP TABLE IF EXISTS photo_package');
-    db.execute('COMMIT');
-  } catch (e) {
-    db.execute('ROLLBACK');
-    stderr.writeln('[退役摄影套餐失败] $e');
-  } finally {
-    db.execute('PRAGMA foreign_keys = ON');
-  }
-}
-
 /// 一次性退役摄影师：正片预约改为选「服务项目」，不再挑摄影师。
 ///  1. 重建 photo_order，去掉 photographer_id 与 package 字段，改挂 service_item_id
 ///  2. DROP photographer
@@ -554,41 +481,3 @@ void _ensureColumn(Database db, String table, String column, String decl) {
 
 /// 老库的 track2_payment.channel 只允许 wechat/alipay/mock，
 /// 线下现金收款也要能记，这里重建表把约束放开。
-void _relaxTrack2Channel(Database db) {
-  final exists = db.select(
-    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='track2_payment' LIMIT 1",
-  ).isNotEmpty;
-  if (!exists) return;
-  final ddl = db.select(
-    "SELECT sql FROM sqlite_master WHERE type='table' AND name='track2_payment'",
-  ).first['sql'] as String?;
-  if (ddl == null || !ddl.contains("'mock'")) return; // 已经放开了
-
-  db.execute('BEGIN IMMEDIATE');
-  try {
-    db.execute('ALTER TABLE track2_payment RENAME TO track2_payment_old');
-    db.execute("""
-      CREATE TABLE track2_payment (
-        id           TEXT PRIMARY KEY,
-        store_id     TEXT NOT NULL REFERENCES store(id),
-        order_kind   TEXT NOT NULL CHECK (order_kind IN ('photo','event')),
-        order_id     TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL,
-        channel      TEXT NOT NULL DEFAULT 'wechat',
-        status       TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('paid','refunded')),
-        created_at   TEXT NOT NULL
-      )
-    """);
-    db.execute(
-      'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
-      "SELECT id, store_id, order_kind, order_id, amount_cents, "
-      "CASE WHEN channel='mock' THEN 'wechat' ELSE channel END, status, created_at "
-      'FROM track2_payment_old',
-    );
-    db.execute('DROP TABLE track2_payment_old');
-    db.execute('COMMIT');
-  } catch (e) {
-    db.execute('ROLLBACK');
-    stderr.writeln('[放宽收款渠道失败] $e');
-  }
-}

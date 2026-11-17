@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS track2_payment (
     order_id     TEXT NOT NULL,
     amount_cents INTEGER NOT NULL,
     channel      TEXT NOT NULL DEFAULT 'mock'
-                 CHECK (channel IN ('wechat','alipay','mock')),
+                 CHECK (channel IN ('wechat','alipay','mock','cash')),  -- cash = 到店现金
     status       TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('paid','refunded')),
     created_at   TEXT NOT NULL
 );

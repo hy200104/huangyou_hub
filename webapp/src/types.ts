@@ -136,16 +136,6 @@ export interface EventBooking {
 }
 
 // ============ 会员充值 ============
-export interface RechargePackage {
-  id: string
-  name: string
-  amount: number // 充值本金
-  bonus: number // 赠送
-  tag: string // 推荐 / 超值 …
-  recommended: boolean
-  online: boolean
-}
-
 export interface RechargeRecord {
   id: string
   orderNo: string
@@ -161,12 +151,6 @@ export interface RechargeRecord {
 }
 
 // ============ 管理端辅助 ============
-export interface ListQuery {
-  keyword?: string
-  status?: string
-  page?: number
-  pageSize?: number
-}
 export interface PageResult<T> {
   items: T[]
   total: number

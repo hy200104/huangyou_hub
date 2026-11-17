@@ -24,23 +24,6 @@ String yuan(int cents) {
   return '${neg ? '-' : ''}$buf.$frac';
 }
 
-/// 用户输入的元 → 分。支持 "2000"、"2000.5"、"2,000.50"
-int parseYuan(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return 0;
-  final s = raw.replaceAll(',', '').trim();
-  final neg = s.startsWith('-');
-  final clean = neg ? s.substring(1) : s;
-  final parts = clean.split('.');
-  final whole = int.tryParse(parts[0].isEmpty ? '0' : parts[0]) ?? 0;
-  var frac = 0;
-  if (parts.length > 1) {
-    final f = (parts[1] + '00').substring(0, 2);
-    frac = int.tryParse(f) ?? 0;
-  }
-  final cents = whole * 100 + frac;
-  return neg ? -cents : cents;
-}
-
 const _css = r'''
 :root{--ink:#1a1a1a;--muted:#6b7280;--line:#e5e7eb;--bg:#f7f7f8;
 --brand:#1f6feb;--ok:#0f7b3f;--warn:#b45309;--danger:#b91c1c}
@@ -200,18 +183,6 @@ $body
 </main>
 </body>
 </html>''';
-}
-
-/// 从 query string 里取参数（表单和 URL 通用）
-Map<String, String> formOf(Map<String, dynamic> q) =>
-    {for (final e in q.entries) e.key: e.value.toString()};
-
-String selectOf(String name, Map<String, String> options, String? selected) {
-  final opts = options.entries
-      .map((e) => '<option value="${esc(e.key)}"'
-          '${e.key == selected ? ' selected' : ''}>${esc(e.value)}</option>')
-      .join();
-  return '<select name="${esc(name)}">$opts</select>';
 }
 
 /// 登录页（含首次设置密码的形态）
@@ -397,49 +368,4 @@ String intakeSuccess({required String code, required String storeName}) {
 </div>
 </body>
 </html>''';
-}
-
-/// 前台「待处理登记」列表
-String intakeListPage({
-  required String rowsHtml,
-  required int pendingCount,
-  String? flash,
-  String? error,
-}) {
-  return page(
-    title: '客户登记',
-    active: '/intake-list',
-    flash: flash,
-    error: error,
-    body: '''
-<h1>客户登记</h1>
-<p class="sub">客户自己在手机上填的，共 $pendingCount 条待处理。
-把网址或二维码给客户扫，他们会直接打开登记页。</p>
-$rowsHtml
-<div class="row">
-  <div class="panel" style="flex:0 0 300px;text-align:center">
-    <h2 style="margin-top:0">客户扫码登记</h2>
-    <img src="/qr.svg?scale=10" alt="客户登记二维码"
-         style="width:100%;max-width:260px;border:1px solid #e5e7eb;border-radius:8px;background:#fff">
-    <p class="sub" style="margin:12px 0 0">
-      <a href="/qr.svg?scale=10" download="客户登记二维码.svg">下载 SVG</a>
-      · 扫码后打开 <code>/intake</code>
-    </p>
-  </div>
-  <div class="panel grow">
-    <h2 style="margin-top:0">怎么用</h2>
-    <ol class="sub" style="margin:0;padding-left:20px;line-height:2">
-      <li>下载上面的 SVG，打印成店门口立牌 / 收银台贴纸</li>
-      <li>也可以直接打印本页（Ctrl+P），二维码会一起打出来</li>
-      <li>客户扫码 → 填 6 个字段 → 拿到 4 位编号</li>
-      <li>客户到店报手机号或编号，前台在这里点「转成会员」</li>
-    </ol>
-    <p class="sub" style="margin:14px 0 0;color:#b45309">
-      ⚠️ 二维码里写的是当前访问地址。用临时隧道地址打印，
-      隧道一重启二维码就失效——正式印刷前请先换成固定域名。
-    </p>
-  </div>
-</div>
-''',
-  );
 }

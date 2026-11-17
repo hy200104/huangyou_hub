@@ -4,6 +4,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../../core/app_context.dart';
+import '../../core/parse.dart';
 import '../../src/auth.dart';
 
 /// 后台「待办事项」：把三条业务线的待处理单据汇到一处。
@@ -36,8 +37,8 @@ void mountTodoApi(Router router, AppContext ctx) {
     final studioItems = studioRows.map((r) {
       final start = (r['start_at'] as String?) ?? '';
       final overdue = start.isNotEmpty && start.compareTo(now) < 0;
-      final deposit = _i(r['deposit_paid_cents']);
-      final amount = _i(r['total_amount_cents']);
+      final deposit = intOf(r['deposit_paid_cents']);
+      final amount = intOf(r['total_amount_cents']);
       return {
         'id': r['id'],
         'orderNo': r['order_no'],
@@ -62,26 +63,26 @@ void mountTodoApi(Router router, AppContext ctx) {
       [storeId],
     );
     final photoItems = photoRows.map((r) {
-      final paid = _s(r['paid_at']).isNotEmpty;
+      final paid = strOf(r['paid_at']).isNotEmpty;
       return {
         'id': r['id'],
         'orderNo': r['order_no'],
         'customerName': r['customer_name'],
         'phone': r['phone'] ?? '',
-        'when': _s(r['start_time']).isNotEmpty && _s(r['end_time']).isNotEmpty
+        'when': strOf(r['start_time']).isNotEmpty && strOf(r['end_time']).isNotEmpty
             ? '${r['shoot_date']} ${r['start_time']}–${r['end_time']}'
             : '${r['shoot_date']} ${_periodLabel(r['period'])}',
-        'title': _s(r['theme']).isEmpty ? _s(r['service_name']) : r['theme'],
-        'amountCents': _i(r['amount_cents']),
-        'paidCents': paid ? _i(r['amount_cents']) : 0,
-        'unpaidCents': paid ? 0 : _i(r['amount_cents']),
+        'title': strOf(r['theme']).isEmpty ? strOf(r['service_name']) : r['theme'],
+        'amountCents': intOf(r['amount_cents']),
+        'paidCents': paid ? intOf(r['amount_cents']) : 0,
+        'unpaidCents': paid ? 0 : intOf(r['amount_cents']),
         'status': r['status'],
         'paid': paid,
-        'paidNotifiedAt': _s(r['paid_notified_at']),
+        'paidNotifiedAt': strOf(r['paid_notified_at']),
         'overdue': false,
         'note': paid
             ? '顾客已付款，待你确认收款'
-            : (_s(r['paid_notified_at']).isNotEmpty ? '顾客说已付，待核对' : '未收款'),
+            : (strOf(r['paid_notified_at']).isNotEmpty ? '顾客说已付，待核对' : '未收款'),
       };
     }).toList();
 
@@ -96,8 +97,8 @@ void mountTodoApi(Router router, AppContext ctx) {
       [storeId],
     );
     final eventItems = eventRows.map((r) {
-      final paid = _s(r['paid_at']).isNotEmpty;
-      final mutual = _i(r['is_mutual']) == 1;
+      final paid = strOf(r['paid_at']).isNotEmpty;
+      final mutual = intOf(r['is_mutual']) == 1;
       return {
         'id': r['id'],
         'orderNo': r['order_no'],
@@ -105,19 +106,19 @@ void mountTodoApi(Router router, AppContext ctx) {
         'phone': r['phone'] ?? '',
         'when': '${r['event_date']} ${r['time_range'] ?? ''}'.trim(),
         'title': r['event_name'],
-        'amountCents': _i(r['amount_cents']),
-        'paidCents': paid ? _i(r['amount_cents']) : 0,
-        'unpaidCents': paid ? 0 : _i(r['amount_cents']),
+        'amountCents': intOf(r['amount_cents']),
+        'paidCents': paid ? intOf(r['amount_cents']) : 0,
+        'unpaidCents': paid ? 0 : intOf(r['amount_cents']),
         'status': r['status'],
         'paid': paid,
         'isMutual': mutual,
-        'paidNotifiedAt': _s(r['paid_notified_at']),
+        'paidNotifiedAt': strOf(r['paid_notified_at']),
         'overdue': false,
         'note': mutual
             ? '互勉合作 · 不收费'
             : (paid
                 ? '顾客已付款，待你确认收款'
-                : (_s(r['paid_notified_at']).isNotEmpty ? '顾客说已付，待核对' : '未收款')),
+                : (strOf(r['paid_notified_at']).isNotEmpty ? '顾客说已付，待核对' : '未收款')),
       };
     }).toList();
 
@@ -130,15 +131,15 @@ void mountTodoApi(Router router, AppContext ctx) {
     final rechargeItems = rechargeRows.map((r) => {
           'id': r['id'],
           'orderNo': r['order_no'],
-          'customerName': _s(r['contact_name']).isNotEmpty
+          'customerName': strOf(r['contact_name']).isNotEmpty
               ? r['contact_name']
-              : _s(r['phone']),
+              : strOf(r['phone']),
           'phone': r['phone'] ?? '',
           'when': r['created_at'],
           'title': '${r['total_times']} 次卡',
-          'amountCents': _i(r['pay_cents']),
+          'amountCents': intOf(r['pay_cents']),
           'paidCents': 0,
-          'unpaidCents': _i(r['pay_cents']),
+          'unpaidCents': intOf(r['pay_cents']),
           'status': r['status'],
           'note': '到账后点「确认到账」才会加次数',
         }).toList();
@@ -156,8 +157,8 @@ void mountTodoApi(Router router, AppContext ctx) {
           'phone': '',
           'when': r['paid_at'] ?? '',
           'title': r['channel'],
-          'amountCents': _i(r['amount_cents']),
-          'paidCents': _i(r['amount_cents']),
+          'amountCents': intOf(r['amount_cents']),
+          'paidCents': intOf(r['amount_cents']),
           'unpaidCents': 0,
           'status': 'anomaly',
           'note': r['anomaly'] == 'paid_after_cancel'
@@ -221,8 +222,6 @@ void mountTodoApi(Router router, AppContext ctx) {
   });
 }
 
-int _i(Object? v) => (v as int?) ?? 0;
-String _s(Object? v) => (v as String?) ?? '';
 
 String _periodLabel(Object? v) => switch (v) {
       'morning' => '上午',

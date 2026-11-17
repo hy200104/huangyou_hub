@@ -4,6 +4,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../../core/app_context.dart';
+import '../../core/parse.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
 
@@ -22,7 +23,6 @@ Response _fail(String code, String msg, {int status = 400}) => Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
-int _i(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
 
 /// 场照默认时段：每 25 分钟一档，一个时段只接 1 组。
 /// 顺序按当天时间排列，sort_no 直接按下标。
@@ -117,7 +117,7 @@ void mountEventAdminApi(Router router, AppContext ctx, {SessionStore? sessions})
     if (!isStaff(req)) return _fail('unauthorized', '未登录', status: 401);
     final rows = db.select('SELECT open FROM show_event WHERE id=? AND store_id=?', [id, storeId]);
     if (rows.isEmpty) return _fail('not_found', '展会不存在', status: 404);
-    final next = _i(rows.first['open']) == 1 ? 0 : 1;
+    final next = intOf(rows.first['open']) == 1 ? 0 : 1;
     db.execute('UPDATE show_event SET open=? WHERE id=?', [next, id]);
     return _ok({'id': id, 'open': next == 1});
   });
@@ -182,11 +182,11 @@ void mountEventAdminApi(Router router, AppContext ctx, {SessionStore? sessions})
     final s = rows.first;
     if (s['store_id'] != storeId) return _fail('not_found', '时段不存在', status: 404);
 
-    final total = int.tryParse(f['total'] ?? '') ?? _i(s['total']);
+    final total = int.tryParse(f['total'] ?? '') ?? intOf(s['total']);
     if (total <= 0) return _fail('bad_total', '名额必须大于 0');
 
     // 已卖出 = 总数 - 剩余，总数不能改到比已卖出还小
-    final sold = _i(s['total']) - _i(s['left_count']);
+    final sold = intOf(s['total']) - intOf(s['left_count']);
     if (total < sold) {
       return _fail('too_small', '已经卖出 $sold 个名额，总数不能小于 $sold', status: 409);
     }

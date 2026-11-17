@@ -4,6 +4,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../../core/app_context.dart';
+import '../../core/parse.dart';
 import '../../core/anti_abuse.dart';
 import '../../core/http.dart';
 import '../../src/audit.dart';
@@ -28,10 +29,7 @@ Response _fail(String code, String message, {int status = 400}) => Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
-int _i(Object? v) => (v is int) ? v : int.tryParse('${v ?? 0}') ?? 0;
 
-/// 小时数可能是 1.5，所以单独按 double 读
-double _d(Object? v) => (v is num) ? v.toDouble() : (double.tryParse('${v ?? 0}') ?? 0);
 
 /// 把 "9:00" / "09:00" / "09:00:00" 统一成 HH:mm；不合法返回空串
 String _normTime(Object? v) {
@@ -55,7 +53,6 @@ double? _timeSpanHours(String start, String end) {
   if (mins <= 0) return null;
   return mins / 60;
 }
-String _s(Object? v) => v == null ? '' : '$v';
 String _now() => DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
 String _date() => DateTime.now().toIso8601String().substring(0, 10);
 
@@ -100,16 +97,16 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         'id': e['id'],
         'name': e['name'],
         'date': e['event_date'],
-        'endDate': _s(e['end_date'] ?? e['event_date']),
-        'venue': _s(e['venue']),
-        'city': _s(e['city']),
-        'pricePerShotCents': _i(e['price_per_shot_cents']),
+        'endDate': strOf(e['end_date'] ?? e['event_date']),
+        'venue': strOf(e['venue']),
+        'city': strOf(e['city']),
+        'pricePerShotCents': intOf(e['price_per_shot_cents']),
         'slots': slots
             .map((s) => {
                   'id': s['id'],
                   'time': s['time_range'],
-                  'total': _i(s['total']),
-                  'left': _i(s['left_count']),
+                  'total': intOf(s['total']),
+                  'left': intOf(s['left_count']),
                 })
             .toList(),
       };
@@ -124,17 +121,17 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
             'id': e['id'],
             'name': e['name'],
             'date': e['event_date'],
-            'endDate': _s(e['end_date'] ?? e['event_date']),
-            'venue': _s(e['venue']),
-            'city': _s(e['city']),
-            'open': _i(e['open']) == 1,
-            'pricePerShotCents': _i(e['price_per_shot_cents']),
+            'endDate': strOf(e['end_date'] ?? e['event_date']),
+            'venue': strOf(e['venue']),
+            'city': strOf(e['city']),
+            'open': intOf(e['open']) == 1,
+            'pricePerShotCents': intOf(e['price_per_shot_cents']),
             'slots': slots
                 .map((s) => {
                       'id': s['id'],
                       'time': s['time_range'],
-                      'total': _i(s['total']),
-                      'left': _i(s['left_count']),
+                      'total': intOf(s['total']),
+                      'left': intOf(s['left_count']),
                     })
                 .toList(),
           };
@@ -148,7 +145,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (left == null) return _fail('bad_request', 'left 必须是数字');
     final s = db.select('SELECT * FROM show_slot WHERE id=? AND event_id=?', [slotId, id]);
     if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
-    final total = _i(s.first['total']);
+    final total = intOf(s.first['total']);
     final clamp = left.clamp(0, total);
     db.execute('UPDATE show_slot SET left_count=? WHERE id=?', [clamp, slotId]);
     return _ok({'left': clamp});
@@ -168,7 +165,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         req: req, phone: phone, table: 'photo_order', maxPending: 10);
     if (abuse2 != null) return _fail('too_frequent', abuse2, status: 429);
     // 正片按小时计价：单价（默认 ¥80/小时）× 小时数
-    final unitCents = _i(
+    final unitCents = intOf(
       configOf(db, 'photo_price_cents')?.trim().isNotEmpty == true
           ? int.tryParse(configOf(db, 'photo_price_cents')!.trim())
           : 8000,
@@ -236,7 +233,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       'start_time, end_time, amount_cents, status, created_at, updated_at) '
       'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
-        id, no, storeId, _s(configOf(db, 'photo_service_name') ?? '正片拍摄'),
+        id, no, storeId, strOf(configOf(db, 'photo_service_name') ?? '正片拍摄'),
         name, phone, qq, theme, scene, dateStr, period,
         f['costume'], hours, startTime, endTime, amount, 'pending', _now(), _now(),
       ],
@@ -271,7 +268,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         where.write(' AND (o.order_no LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ?)');
         args..add('%$kw%')..add('%$kw%')..add('%$kw%');
       }
-      final total = _i(db.select(
+      final total = intOf(db.select(
         'SELECT COUNT(*) AS c FROM photo_order o WHERE $where', args,
       ).first['c']);
       final rows = db.select(
@@ -284,22 +281,22 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         'items': rows.map((r) => {
           'id': r['id'],
           'orderNo': r['order_no'],
-          'serviceName': _s(r['service_name']),
-          'hours': _d(r['hours']),
+          'serviceName': strOf(r['service_name']),
+          'hours': doubleOf(r['hours']),
 
           'customerName': r['customer_name'],
           'phone': r['phone'],
-          'theme': _s(r['theme']),
-          'date': _s(r['shoot_date']),
-          'period': _s(r['period']),
-          'startTime': _s(r['start_time']),
-          'endTime': _s(r['end_time']),
-          'amountCents': _i(r['amount_cents']),
-          'paidAt': _s(r['paid_at']),
-          'payChannel': _s(r['pay_channel']),
-          'paidNotifiedAt': _s(r['paid_notified_at']),
+          'theme': strOf(r['theme']),
+          'date': strOf(r['shoot_date']),
+          'period': strOf(r['period']),
+          'startTime': strOf(r['start_time']),
+          'endTime': strOf(r['end_time']),
+          'amountCents': intOf(r['amount_cents']),
+          'paidAt': strOf(r['paid_at']),
+          'payChannel': strOf(r['pay_channel']),
+          'paidNotifiedAt': strOf(r['paid_notified_at']),
           'status': r['status'],
-          'adminRemark': _s(r['admin_remark']),
+          'adminRemark': strOf(r['admin_remark']),
           'createdAt': r['created_at'],
         }).toList(),
       });
@@ -320,11 +317,11 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (kind == 'photo') {
       final rows = db.select('SELECT * FROM photo_order WHERE id=? AND store_id=?', [id, storeId]);
       if (rows.isEmpty) return _fail('not_found', '订单不存在', status: 404);
-      final amount = _i(rows.first['amount_cents']);
-      final status = _s(rows.first['status']);
+      final amount = intOf(rows.first['amount_cents']);
+      final status = strOf(rows.first['status']);
       if (status == 'cancelled') return _fail('cancelled', '订单已取消，不能收款', status: 409);
       if (Track2Credit(db, storeId: storeId).alreadyPaid('photo', id) ||
-          _s(rows.first['paid_at']).isNotEmpty) {
+          strOf(rows.first['paid_at']).isNotEmpty) {
         return _fail('already_paid', '这单已经收过款了', status: 409);
       }
       Track2Credit(db, storeId: storeId).credit(
@@ -341,9 +338,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
 
     final rows = db.select('SELECT * FROM event_order WHERE id=? AND store_id=?', [id, storeId]);
     if (rows.isEmpty) return _fail('not_found', '订单不存在', status: 404);
-    final amount = _i(rows.first['amount_cents']);
-    final isMutual = _i(rows.first['is_mutual']) == 1;
-    final status = _s(rows.first['status']);
+    final amount = intOf(rows.first['amount_cents']);
+    final isMutual = intOf(rows.first['is_mutual']) == 1;
+    final status = strOf(rows.first['status']);
     if (status == 'cancelled') return _fail('cancelled', '订单已取消，不能收款', status: 409);
     if (isMutual) {
       // 互勉 0 元：不产生收款流水，只标记已确认
@@ -352,7 +349,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _ok({'id': id, 'amountCents': 0, 'mutual': true});
     }
     if (Track2Credit(db, storeId: storeId).alreadyPaid('event', id) ||
-        _s(rows.first['paid_at']).isNotEmpty) {
+        strOf(rows.first['paid_at']).isNotEmpty) {
       return _fail('already_paid', '这单已经收过款了', status: 409);
     }
     Track2Credit(db, storeId: storeId).credit(
@@ -380,10 +377,10 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if ((row['phone'] as String?) != phone) {
       return _fail('bad_phone', '手机号和订单不一致', status: 403);
     }
-    if (_s(row['paid_at']).isNotEmpty) {
+    if (strOf(row['paid_at']).isNotEmpty) {
       return _ok({'alreadyConfirmed': true, 'message': '店家已确认收款'});
     }
-    if (_s(row['paid_notified_at']).isEmpty) {
+    if (strOf(row['paid_notified_at']).isEmpty) {
       db.execute('UPDATE $table SET paid_notified_at=?, updated_at=? WHERE id=?',
           [_now(), _now(), id]);
     }
@@ -402,7 +399,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     }
     if (status == 'cancelled') {
       final pay = db.select('SELECT paid_at FROM photo_order WHERE id=? AND store_id=?', [id, storeId]);
-      if (pay.isNotEmpty && _s(pay.first['paid_at']).isNotEmpty) {
+      if (pay.isNotEmpty && strOf(pay.first['paid_at']).isNotEmpty) {
         return _fail('has_payment', '这单已经收款，请先退款，退款会自动取消订单', status: 409);
       }
     }
@@ -439,10 +436,10 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
     // 展会关闭后不能再下单（以前只查名额，关闭形同虚设）
     final evOpen = db.select('SELECT open FROM show_event WHERE id=?', [s.first['event_id']]);
-    if (evOpen.isEmpty || _i(evOpen.first['open']) != 1) {
+    if (evOpen.isEmpty || intOf(evOpen.first['open']) != 1) {
       return _fail('event_closed', '该展会已结束报名', status: 409);
     }
-    if (_i(s.first['left_count']) <= 0) return _fail('sold_out', '该时段名额已满', status: 409);
+    if (intOf(s.first['left_count']) <= 0) return _fail('sold_out', '该时段名额已满', status: 409);
 
     final shots = int.tryParse(f['expectedShots'] ?? '') ?? 4;
     if (shots <= 0) return _fail('bad_shots', '张数必须大于 0');
@@ -454,7 +451,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     final evRows = db.select(
       'SELECT price_per_shot_cents, name FROM show_event WHERE id=?', [s.first['event_id']],
     );
-    final unitPrice = evRows.isEmpty ? 0 : _i(evRows.first['price_per_shot_cents']);
+    final unitPrice = evRows.isEmpty ? 0 : intOf(evRows.first['price_per_shot_cents']);
     if (!mutual && unitPrice <= 0) {
       return _fail('no_price', '该展会还没设置每张单价，请联系店家', status: 409);
     }
@@ -511,7 +508,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         where.write(' AND (o.order_no LIKE ? OR o.customer_name LIKE ? OR o.cos_name LIKE ?)');
         args..add('%$kw%')..add('%$kw%')..add('%$kw%');
       }
-      final total = _i(db.select(
+      final total = intOf(db.select(
         'SELECT COUNT(*) AS c FROM event_order o WHERE $where', args,
       ).first['c']);
       final rows = db.select(
@@ -530,16 +527,16 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'slotTime': r['time_range'],
           'customerName': r['customer_name'],
           'phone': r['phone'],
-          'cosName': _s(r['cos_name']),
-          'series': _s(r['series']),
-          'expectedShots': _i(r['expected_shots']),
-          'amountCents': _i(r['amount_cents']),
-          'isMutual': _i(r['is_mutual']) == 1,
-          'paidAt': _s(r['paid_at']),
-          'payChannel': _s(r['pay_channel']),
-          'paidNotifiedAt': _s(r['paid_notified_at']),
+          'cosName': strOf(r['cos_name']),
+          'series': strOf(r['series']),
+          'expectedShots': intOf(r['expected_shots']),
+          'amountCents': intOf(r['amount_cents']),
+          'isMutual': intOf(r['is_mutual']) == 1,
+          'paidAt': strOf(r['paid_at']),
+          'payChannel': strOf(r['pay_channel']),
+          'paidNotifiedAt': strOf(r['paid_notified_at']),
           'status': r['status'],
-          'adminRemark': _s(r['admin_remark']),
+          'adminRemark': strOf(r['admin_remark']),
           'createdAt': r['created_at'],
         }).toList(),
       });
@@ -560,7 +557,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (row.isEmpty) return _fail('not_found', '订单不存在', status: 404);
 
     // 已收款的单不能直接取消：钱收了又取消，账就乱了。先退款再取消。
-    if (status == 'cancelled' && _s(row.first['paid_at']).isNotEmpty) {
+    if (status == 'cancelled' && strOf(row.first['paid_at']).isNotEmpty) {
       return _fail('has_payment', '这单已经收款，请先在支付里退款，退款会自动取消订单', status: 409);
     }
 
@@ -596,7 +593,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         final today = _date();
         final month = today.substring(0, 7);
         int count(String table, String where, List<Object> args) =>
-            _i(db.select('SELECT COUNT(*) AS c FROM $table WHERE $where', args).first['c']);
+            intOf(db.select('SELECT COUNT(*) AS c FROM $table WHERE $where', args).first['c']);
 
         final photoTotal = count('photo_order', 'store_id=?', [storeId]);
         final eventTotal = count('event_order', 'store_id=?', [storeId]);
@@ -607,7 +604,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
             count('event_order', "store_id=? AND status!='cancelled' AND substr(created_at,1,10)=?", [storeId, today]);
         // 只算「收款成功 且 订单没被取消」的钱。
         // 以前只看收款流水，取消了订单钱还挂在收入里，账就不对了。
-        int income(String like) => _i(db.select(
+        int income(String like) => intOf(db.select(
               '''
               SELECT COALESCE(SUM(t.amount_cents),0) AS s FROM track2_payment t
               LEFT JOIN event_order e ON t.order_kind='event' AND e.id=t.order_id

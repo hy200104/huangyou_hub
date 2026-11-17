@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 /// 支付渠道统一接口。
 ///
@@ -126,11 +125,3 @@ String newOutTradeNo(String prefix) {
   return '$prefix$stamp$rnd';
 }
 
-/// 常见时间格式：微信是 RFC3339，支付宝是 yyyy-MM-dd HH:mm:ss
-String rfc3339(DateTime t) => t.toUtc().toIso8601String();
-String ymdhms(DateTime t) =>
-    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} '
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:'
-    '${t.second.toString().padLeft(2, '0')}';
-
-String jsonBody(Map<String, dynamic> m) => jsonEncode(m);
