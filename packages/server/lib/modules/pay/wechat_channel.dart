@@ -124,6 +124,95 @@ class WechatChannel extends PayChannel {
     );
   }
 
+  @override
+  Future<RefundResult> refund({
+    required String outTradeNo,
+    required String outRefundNo,
+    required int refundCents,
+    required int totalCents,
+    String reason = '',
+  }) async {
+    if (!ready) throw PayChannelException('wechat_not_configured', '微信支付还没配置');
+    final path = '/v3/refund/domestic/refunds';
+    final payload = jsonEncode({
+      'out_trade_no': outTradeNo,
+      'out_refund_no': outRefundNo,
+      'reason': reason.isEmpty ? '用户申请退款' : reason,
+      'amount': {
+        'refund': refundCents,
+        'total': totalCents,
+        'currency': 'CNY',
+      },
+    });
+    final resp = await _request('POST', path, payload);
+    final refundId = resp['refund_id']?.toString() ?? '';
+    final status = resp['status']?.toString() ?? '';
+    // PROCESSING / SUCCESS 都算受理成功，最终态以后续回调或查单为准
+    final ok = refundId.isNotEmpty && (status == 'SUCCESS' || status == 'PROCESSING');
+    return RefundResult(ok: ok, refundId: refundId, message: status);
+  }
+
+  @override
+  Future<List<BillRow>> downloadBill(DateTime day) async {
+    if (!ready) throw PayChannelException('wechat_not_configured', '微信支付还没配置');
+    final ymd = '${day.year}${day.month.toString().padLeft(2, '0')}${day.day.toString().padLeft(2, '0')}';
+    final path = '/v3/bill/tradebill?bill_date=$ymd&bill_type=ALL';
+    final client = HttpClient();
+    try {
+      final url = Uri.parse('$_host$path');
+      final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final nonce = _randomNonce();
+      final signature = _sign('GET', path, ts, nonce, '');
+      final req = await client.getUrl(url);
+      req.headers.set('Authorization',
+          'WECHATPAY2-SHA256-RSA2048 mchid="$mchId",nonce_str="$nonce",'
+          'signature="$signature",timestamp="$ts",serial_no="$serialNo"');
+      req.headers.set('Accept', 'application/json');
+      final resp = await req.close();
+      final text = await resp.transform(utf8.decoder).join();
+      if (resp.statusCode >= 300) {
+        throw PayChannelException('wechat_bill_${resp.statusCode}', text);
+      }
+      final meta = jsonDecode(text) as Map<String, dynamic>;
+      final downloadUrl = meta['download_url']?.toString();
+      if (downloadUrl == null) return [];
+
+      // 账单文件是 gzip 压缩的 CSV，按行解析
+      final fileResp = await client.getUrl(Uri.parse(downloadUrl));
+      fileResp.headers.set('Accept-Encoding', 'gzip');
+      final file = await fileResp.close();
+      final bytes = await file.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+      final csv = utf8.decode(gzip.decode(bytes));
+      return _parseWechatBill(csv);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// 微信账单格式：每行 `﻿` 开头，字段用逗号分隔，最后几行是汇总
+  List<BillRow> _parseWechatBill(String csv) {
+    final out = <BillRow>[];
+    for (final raw in csv.split('\n')) {
+      final line = raw.trim().replaceAll('`', '');
+      if (!line.startsWith('\uFEFF') && !line.startsWith('20')) continue; // 只吃数据行
+      final cols = line.split(',').map((c) => c.trim()).toList();
+      if (cols.length < 20) continue;
+      // 微信账单列序：交易时间,公众账号ID,商户号,特约商户号,设备号,微信订单号,商户订单号,...
+      final outTradeNo = cols[6];
+      if (outTradeNo.isEmpty) continue;
+      final totalFee = double.tryParse(cols[12]) ?? 0; // 订单金额（元）
+      final refundFee = double.tryParse(cols[15]) ?? 0; // 退款金额（元）
+      out.add(BillRow(
+        outTradeNo: outTradeNo,
+        transactionId: cols[5],
+        amountCents: (totalFee * 100).round(),
+        refundedCents: (refundFee * 100).round(),
+        paidAt: cols[0],
+      ));
+    }
+    return out;
+  }
+
   // ---------------- 内部实现 ----------------
 
   Future<Map<String, dynamic>> _request(String method, String path, String body) async {

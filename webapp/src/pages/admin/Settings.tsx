@@ -30,6 +30,8 @@ export default function Settings() {
   const [pay, setPay] = useState<Awaited<ReturnType<typeof backendPay.config>> | null>(null)
   const [payForm, setPayForm] = useState<Record<string, string>>({})
   const [paySaving, setPaySaving] = useState(false)
+  const [rec, setRec] = useState<Awaited<ReturnType<typeof backendPay.lastReconcile>>>(null)
+  const [recBusy, setRecBusy] = useState(false)
 
   // 后台账号（白名单）
   const [staff, setStaff] = useState<{
@@ -57,6 +59,7 @@ export default function Settings() {
     }).catch(() => setPay(null))
   }, [])
   useEffect(() => { loadPay() }, [loadPay])
+  useEffect(() => { backendPay.lastReconcile().then(setRec).catch(() => setRec(null)) }, [])
 
 
 
@@ -277,6 +280,48 @@ export default function Settings() {
           密钥只存在你自己的服务器数据库里，不会上传到任何第三方。
           微信商户号需要营业执照 + 域名 ICP 备案，详见 <code>docs/PAYMENT.md</code>。
         </div>
+
+        {/* 对账 */}
+        <div className="h3 mt16" style={{ fontSize: 14 }}>对账</div>
+        <p className="sub mb12">
+          拉取渠道官方账单，和本地记账逐笔比对。差一笔都可能意味着掉单或多记，必须查清楚。
+        </p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Button size="sm" variant="ghost" disabled={recBusy} onClick={async () => {
+            setRecBusy(true)
+            try {
+              const r = await backendPay.reconcile({ channel: pay?.wechat.ready ? 'wechat' : (pay?.mockEnabled ? 'mock' : 'wechat') })
+              setRec(r)
+              toast.push(r.balanced ? '对账一致' : `有差异：${r.onlyLocal.length + r.onlyRemote.length + r.amountMismatch.length} 处`)
+            } catch (e) { toast.push((e as Error).message, 'err') } finally { setRecBusy(false) }
+          }}>{recBusy ? '对账中…' : '立即对账（今天）'}</Button>
+          {rec && <Tag tone={rec.balanced ? 'ok' : 'danger'}>{rec.balanced ? '一致' : '有差异'}</Tag>}
+        </div>
+
+        {rec && (
+          <div className="note mt12" style={{ borderColor: rec.balanced ? 'rgba(63,207,142,.4)' : 'rgba(255,107,91,.45)' }}>
+            <div className="kv"><span className="k">对账日期</span><span className="v">{rec.date} · {rec.channel}</span></div>
+            <div className="kv"><span className="k">笔数</span><span className="v">本地 {rec.localCount} / 渠道 {rec.remoteCount}</span></div>
+            <div className="kv"><span className="k">金额</span><span className="v">本地 ¥{(rec.localTotalCents / 100).toFixed(2)} / 渠道 ¥{(rec.remoteTotalCents / 100).toFixed(2)}</span></div>
+            <div className="kv"><span className="k">差额</span>
+              <span className="v" style={{ color: rec.diffCents === 0 ? 'var(--ok)' : 'var(--coral)' }}>
+                ¥{(rec.diffCents / 100).toFixed(2)}
+              </span>
+            </div>
+            {rec.onlyLocal.length > 0 && (
+              <div className="err-msg mt8">本地有、渠道没有（可能掉单或多记）：{rec.onlyLocal.join('、')}</div>
+            )}
+            {rec.onlyRemote.length > 0 && (
+              <div className="err-msg mt8">渠道有、本地没有（可能回调丢失）：{rec.onlyRemote.join('、')}</div>
+            )}
+            {rec.amountMismatch.length > 0 && (
+              <div className="err-msg mt8">
+                金额不一致：{rec.amountMismatch.map((m) => `${m.outTradeNo}（本地 ¥${(m.local / 100).toFixed(2)} / 渠道 ¥${(m.remote / 100).toFixed(2)}）`).join('；')}
+              </div>
+            )}
+            <div className="muted fs12 mt8">上次对账：{rec.checkedAt}</div>
+          </div>
+        )}
       </div>
 
       {/* ---------- 数据库备份 ---------- */}

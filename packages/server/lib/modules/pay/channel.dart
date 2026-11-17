@@ -27,6 +27,43 @@ abstract class PayChannel {
     required Map<String, String> headers,
     required String body,
   });
+
+  /// 退款（全额或部分）。金额单位分。
+  Future<RefundResult> refund({
+    required String outTradeNo,
+    required String outRefundNo,
+    required int refundCents,
+    required int totalCents,
+    String reason = '',
+  });
+
+  /// 下载某天的对账单（逐笔），用于和本地账目核对
+  Future<List<BillRow>> downloadBill(DateTime day);
+}
+
+class RefundResult {
+  RefundResult({required this.ok, required this.refundId, this.message});
+
+  final bool ok;
+  final String refundId;
+  final String? message;
+}
+
+/// 渠道账单里的一行
+class BillRow {
+  BillRow({
+    required this.outTradeNo,
+    required this.transactionId,
+    required this.amountCents,
+    this.refundedCents = 0,
+    this.paidAt,
+  });
+
+  final String outTradeNo;
+  final String transactionId;
+  final int amountCents;
+  final int refundedCents;
+  final String? paidAt;
 }
 
 class PayIntent {

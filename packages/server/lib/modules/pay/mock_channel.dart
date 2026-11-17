@@ -1,15 +1,19 @@
 import 'channel.dart';
 
+/// 模拟通道的账单：直接由调用方注入（联调时用本地支付单生成）
+typedef MockBillProvider = List<BillRow> Function(DateTime day);
+
 /// 模拟通道：本地联调用，不产生真实资金。
 ///
 /// 只有后台把 `pay_mock_enabled` 设为 1 时才可用，生产环境默认关闭。
 /// 它完整走一遍「下单 → 出二维码 → 回调 → 入账」的流程，
 /// 用来验证订单状态机、幂等、掉单补偿、对账这些逻辑，不碰真钱。
 class MockChannel extends PayChannel {
-  MockChannel({required this.enabled, required this.baseUrl});
+  MockChannel({required this.enabled, required this.baseUrl, this.billProvider});
 
   final bool enabled;
   final String baseUrl;
+  final MockBillProvider? billProvider;
 
   @override
   String get code => 'mock';
@@ -45,4 +49,25 @@ class MockChannel extends PayChannel {
     required String body,
   }) async =>
       null;
+
+  @override
+  Future<RefundResult> refund({
+    required String outTradeNo,
+    required String outRefundNo,
+    required int refundCents,
+    required int totalCents,
+    String reason = '',
+  }) async {
+    if (!enabled) {
+      throw PayChannelException('mock_disabled', '模拟支付未开启');
+    }
+    // 模拟通道直接成功，退款单号回显出来便于核对
+    return RefundResult(ok: true, refundId: 'MOCKREFUND-$outRefundNo');
+  }
+
+  @override
+  Future<List<BillRow>> downloadBill(DateTime day) async {
+    if (!enabled) throw PayChannelException('mock_disabled', '模拟支付未开启');
+    return billProvider?.call(day) ?? <BillRow>[];
+  }
 }

@@ -836,6 +836,29 @@ export const backendPay = {
   saveConfig: (f: Record<string, string>) => post<{ wechatReady: boolean; alipayReady: boolean; mockEnabled: boolean }>(
     '/api/v1/admin/pay-config', f),
 
+  refund: (outTradeNo: string, reason = '', amountCents?: number) =>
+    post<{ outTradeNo: string; refundCents: number; refundId: string; message: string | null }>(
+      '/api/v1/admin/pay/refund',
+      { outTradeNo, reason, ...(amountCents ? { amountCents } : {}) }),
+
+  reconcile: (f: { channel: string; date?: string }) => post<{
+    date: string; channel: string
+    localCount: number; remoteCount: number
+    localTotalCents: number; remoteTotalCents: number; diffCents: number
+    balanced: boolean
+    onlyLocal: string[]; onlyRemote: string[]
+    amountMismatch: { outTradeNo: string; local: number; remote: number }[]
+    checkedAt: string
+  }>('/api/v1/admin/pay/reconcile', f),
+
+  lastReconcile: () => call<{
+    date: string; channel: string; localCount: number; remoteCount: number
+    localTotalCents: number; remoteTotalCents: number; diffCents: number
+    balanced: boolean; onlyLocal: string[]; onlyRemote: string[]
+    amountMismatch: { outTradeNo: string; local: number; remote: number }[]
+    checkedAt: string
+  } | null>('/api/v1/admin/pay/reconcile'),
+
   intents: () => call<{
     outTradeNo: string; orderKind: string; orderId: string; channel: string
     amountCents: number; status: string; createdAt: string; paidAt: string | null

@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Camera, Download, Plus } from 'lucide-react'
 import {
   backendConfig, backendEvents, backendTrack2, toPhotoBooking,
-  type BackendEventAdmin,
-} from '../../services/backend'
+  type BackendEventAdmin, backendPay } from '../../services/backend'
 import type { EventBooking, PhotoShootBooking } from '../../types'
 import {
   Button, Empty, Field, Input, Pagination, Select, StatusTag, TableSkeleton, Tag,
@@ -176,6 +175,19 @@ export default function PhotoEventAdmin() {
               } catch (e) { toast.push((e as Error).message, 'err') }
             }}>确认收款</Button>
           )}
+          {!!r.paidAt && r.status !== 'cancelled' && (
+            <Button size="xs" variant="ghost" onClick={async () => {
+              if (!window.confirm(`确认退款 ¥${r.amount}？订单会同时取消。`)) return
+              try {
+                const intents = await backendPay.intents()
+                const it = intents.find((x) => x.orderId === r.id && x.status === 'paid')
+                if (!it) { toast.push('找不到支付记录，请到商户平台手动退款', 'err'); return }
+                const res = await backendPay.refund(it.outTradeNo, '后台退款')
+                toast.push(`已退款 ¥${(res.refundCents / 100).toFixed(2)}`)
+                loadPhoto()
+              } catch (e) { toast.push((e as Error).message, 'err') }
+            }}>退款</Button>
+          )}
           {r.status === 'pending' && (
             <Button size="xs" onClick={async () => { await backendTrack2.setPhotoStatus(r.id, 'scheduled'); toast.push('已排期'); loadPhoto() }}>排期</Button>
           )}
@@ -217,6 +229,19 @@ export default function PhotoEventAdmin() {
                 loadEvents()
               } catch (e) { toast.push((e as Error).message, 'err') }
             }}>{r.isMutual ? '确认互勉' : '确认收款'}</Button>
+          )}
+          {!!r.paidAt && r.status !== 'cancelled' && (
+            <Button size="xs" variant="ghost" onClick={async () => {
+              if (!window.confirm(`确认退款 ¥${r.amount}？订单会同时取消，场照名额自动归还。`)) return
+              try {
+                const intents = await backendPay.intents()
+                const it = intents.find((x) => x.orderId === r.id && x.status === 'paid')
+                if (!it) { toast.push('找不到这单的支付记录，请到商户平台手动退款', 'err'); return }
+                const res = await backendPay.refund(it.outTradeNo, '后台退款')
+                toast.push(`已退款 ¥${(res.refundCents / 100).toFixed(2)}`)
+                loadEvents()
+              } catch (e) { toast.push((e as Error).message, 'err') }
+            }}>退款</Button>
           )}
           {r.status === 'pending' && (
             <Button size="xs" onClick={async () => { await backendTrack2.setEventStatus(r.id, 'confirmed'); toast.push('已确认'); loadEvents() }}>确认</Button>

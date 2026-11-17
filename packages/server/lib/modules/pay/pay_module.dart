@@ -42,6 +42,7 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
   MockChannel mockCh() => MockChannel(
         enabled: cfg('pay_mock_enabled') == '1',
         baseUrl: cfg('public_base_url').isEmpty ? 'https://huangyou.win' : cfg('public_base_url'),
+        billProvider: (day) => _mockBill(db, day.toIso8601String().substring(0, 10)),
       );
   WechatChannel wechatCh() => WechatChannel(
         mchId: cfg('wechat_mch_id'),
@@ -284,6 +285,182 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     );
   });
 
+  // ---------------- 后台：退款 ----------------
+  router.post('/api/v1/admin/pay/refund', (Request req) async {
+    final staff = staffOf(req);
+    if (staff == null) return fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final outTradeNo = (f['outTradeNo'] ?? '').trim();
+    final reason = (f['reason'] ?? '').trim();
+
+    final rows = db.select('SELECT * FROM pay_intent WHERE out_trade_no=? AND store_id=?',
+        [outTradeNo, storeId]);
+    if (rows.isEmpty) return fail('not_found', '支付单不存在', status: 404);
+    final row = rows.first;
+    if (row['status'] == 'refunded') return fail('already_refunded', '这单已经退过款了', status: 409);
+    if (row['status'] != 'paid') return fail('not_paid', '这单还没付款，不能退款', status: 409);
+
+    final channelCode = row['channel'] as String;
+    final ch = channelOf(channelCode);
+    if (ch == null || !ch.ready) {
+      return fail('channel_not_ready', '支付渠道不可用，请到商户平台手动退款', status: 409);
+    }
+
+    final total = row['amount_cents'] as int;
+    final refundCents = int.tryParse((f['amountCents'] ?? '').trim()) ?? total;
+    if (refundCents <= 0 || refundCents > total) {
+      return fail('bad_amount', '退款金额不合法（1 分 ~ 订单金额）');
+    }
+
+    final outRefundNo = 'RF${outTradeNo}';
+    try {
+      final r = await ch.refund(
+        outTradeNo: outTradeNo,
+        outRefundNo: outRefundNo,
+        refundCents: refundCents,
+        totalCents: total,
+        reason: reason,
+      );
+      if (!r.ok) return fail('refund_failed', r.message ?? '渠道拒绝了退款', status: 409);
+
+      final kind = row['order_kind'] as String;
+      final orderId = row['order_id'] as String;
+      db.execute('BEGIN IMMEDIATE');
+      try {
+        db.execute("UPDATE track2_payment SET status='refunded' WHERE order_kind=? AND order_id=?",
+            [kind, orderId]);
+        db.execute("UPDATE pay_intent SET status='refunded' WHERE out_trade_no=?", [outTradeNo]);
+        // 退款即取消订单；场照要把名额还回去
+        if (kind == 'event') {
+          final ev = db.select('SELECT slot_id, status FROM event_order WHERE id=?', [orderId]);
+          if (ev.isNotEmpty && ev.first['status'] != 'cancelled') {
+            db.execute('UPDATE show_slot SET left_count = left_count + 1 WHERE id=?',
+                [ev.first['slot_id']]);
+          }
+          db.execute("UPDATE event_order SET status='cancelled', updated_at=? WHERE id=?",
+              [nowStr(), orderId]);
+        } else {
+          db.execute("UPDATE photo_order SET status='cancelled', updated_at=? WHERE id=?",
+              [nowStr(), orderId]);
+        }
+        db.execute('COMMIT');
+      } catch (e) {
+        db.execute('ROLLBACK');
+        return fail('refund_local_failed', '渠道已退但本地记账失败：$e', status: 500);
+      }
+
+      writeAudit(db,
+          storeId: storeId,
+          operatorId: staff,
+          action: '$kind.refund',
+          entityType: kind == 'event' ? 'event_order' : 'photo_order',
+          entityId: orderId,
+          after: {'refundCents': refundCents, 'channel': channelCode, 'refundId': r.refundId, 'reason': reason});
+
+      return ok({
+        'outTradeNo': outTradeNo,
+        'refundCents': refundCents,
+        'refundId': r.refundId,
+        'message': r.message,
+      });
+    } on PayChannelException catch (e) {
+      return fail(e.code, e.message, status: 409);
+    } catch (e) {
+      return fail('refund_failed', '$e', status: 500);
+    }
+  });
+
+  // ---------------- 后台：对账 ----------------
+  router.post('/api/v1/admin/pay/reconcile', (Request req) async {
+    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final dateStr = (f['date'] ?? '').trim().isEmpty
+        ? DateTime.now().toIso8601String().substring(0, 10)
+        : (f['date'] as String).trim();
+    final channelCode = (f['channel'] ?? 'wechat').trim();
+
+    final ch = channelOf(channelCode);
+    if (ch == null || !ch.ready) {
+      return fail('channel_not_ready', '支付渠道不可用，无法对账', status: 409);
+    }
+
+    // 本地账：当天该渠道所有已支付的支付单
+    final locals = db.select(
+      "SELECT out_trade_no, amount_cents, transaction_id FROM pay_intent "
+      "WHERE store_id=? AND channel=? AND status IN ('paid','refunded') "
+      "AND substr(created_at,1,10)=?",
+      [storeId, channelCode, dateStr],
+    );
+    final localMap = {
+      for (final r in locals) r['out_trade_no'] as String: r['amount_cents'] as int,
+    };
+
+    List<BillRow> remote;
+    try {
+      remote = channelCode == 'mock'
+          ? _mockBill(db, dateStr)
+          : await ch.downloadBill(DateTime.parse(dateStr));
+    } on PayChannelException catch (e) {
+      return fail(e.code, e.message, status: 409);
+    } catch (e) {
+      return fail('bill_failed', '下载对账单失败：$e', status: 500);
+    }
+
+    final remoteMap = {for (final r in remote) r.outTradeNo: r.amountCents};
+    final onlyLocal = localMap.keys.where((k) => !remoteMap.containsKey(k)).toList();
+    final onlyRemote = remoteMap.keys.where((k) => !localMap.containsKey(k)).toList();
+    final mismatch = <Map<String, Object>>[];
+    for (final k in localMap.keys) {
+      final r = remoteMap[k];
+      if (r != null && r != localMap[k]) {
+        mismatch.add({'outTradeNo': k, 'local': localMap[k]!, 'remote': r});
+      }
+    }
+
+    final localTotal = localMap.values.fold<int>(0, (a, b) => a + b);
+    final remoteTotal = remoteMap.values.fold<int>(0, (a, b) => a + b);
+    final result = {
+      'date': dateStr,
+      'channel': channelCode,
+      'localCount': localMap.length,
+      'remoteCount': remoteMap.length,
+      'localTotalCents': localTotal,
+      'remoteTotalCents': remoteTotal,
+      'diffCents': localTotal - remoteTotal,
+      'balanced': onlyLocal.isEmpty && onlyRemote.isEmpty && mismatch.isEmpty,
+      'onlyLocal': onlyLocal.take(50).toList(),
+      'onlyRemote': onlyRemote.take(50).toList(),
+      'amountMismatch': mismatch.take(50).toList(),
+      'checkedAt': nowStr(),
+    };
+
+    db.execute(
+      'INSERT INTO app_config (key, value, updated_at) VALUES (?,?,?) '
+      'ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
+      ['last_reconcile', jsonEncode(result), nowStr()],
+    );
+    writeAudit(db,
+        storeId: storeId,
+        operatorId: staffOf(req),
+        action: 'pay.reconcile',
+        entityType: 'pay_intent',
+        entityId: dateStr,
+        after: {'channel': channelCode, 'balanced': result['balanced'], 'diffCents': result['diffCents']});
+
+    return ok(result);
+  });
+
+  router.get('/api/v1/admin/pay/reconcile', (Request req) {
+    if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
+    final raw = cfg('last_reconcile');
+    if (raw.isEmpty) return ok(null);
+    try {
+      return ok(jsonDecode(raw));
+    } catch (_) {
+      return ok(null);
+    }
+  });
+
   // ---------------- 后台：支付配置 ----------------
   router.get('/api/v1/admin/pay-config', (Request req) {
     if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
@@ -366,6 +543,23 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
             })
         .toList());
   });
+}
+
+/// 模拟渠道账单：拿本地已支付的支付单充当"渠道账单"，
+/// 用来验证对账逻辑本身；真实渠道会去下载官方账单。
+List<BillRow> _mockBill(Database db, String dateStr) {
+  final rows = db.select(
+    "SELECT out_trade_no, amount_cents, transaction_id FROM pay_intent "
+    "WHERE channel='mock' AND status IN ('paid','refunded') AND substr(created_at,1,10)=?",
+    [dateStr],
+  );
+  return rows
+      .map((r) => BillRow(
+            outTradeNo: r['out_trade_no'] as String,
+            transactionId: (r['transaction_id'] as String?) ?? '',
+            amountCents: r['amount_cents'] as int,
+          ))
+      .toList();
 }
 
 /// 建表（放这里，db.dart 启动时调用）

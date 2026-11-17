@@ -105,6 +105,84 @@ class AlipayChannel extends PayChannel {
     );
   }
 
+  @override
+  Future<RefundResult> refund({
+    required String outTradeNo,
+    required String outRefundNo,
+    required int refundCents,
+    required int totalCents,
+    String reason = '',
+  }) async {
+    if (!ready) throw PayChannelException('alipay_not_configured', '支付宝还没配置');
+    final biz = jsonEncode({
+      'out_trade_no': outTradeNo,
+      'refund_amount': (refundCents / 100).toStringAsFixed(2),
+      'out_request_no': outRefundNo,
+      'refund_reason': reason.isEmpty ? '用户申请退款' : reason,
+    });
+    final resp = await _call('alipay.trade.refund', biz, null);
+    final code = resp['code']?.toString() ?? '';
+    final ok = code == '10000' && resp['fund_change'] == 'Y';
+    return RefundResult(
+      ok: ok,
+      refundId: resp['trade_no']?.toString() ?? outRefundNo,
+      message: resp['msg']?.toString(),
+    );
+  }
+
+  @override
+  Future<List<BillRow>> downloadBill(DateTime day) async {
+    if (!ready) throw PayChannelException('alipay_not_configured', '支付宝还没配置');
+    final ymd = '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    // 先要下载地址，再拉 zip 账单
+    final biz = jsonEncode({
+      'bill_type': 'trade',
+      'bill_date': ymd,
+    });
+    final resp = await _call('alipay.data.dataservice.bill.downloadurl.query', biz, null);
+    final url = resp['bill_download_url']?.toString();
+    if (url == null || url.isEmpty) return [];
+
+    final client = HttpClient();
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final r = await req.close();
+      final bytes = await r.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+      if (r.statusCode >= 300) {
+        throw PayChannelException('alipay_bill_${r.statusCode}', '账单下载失败');
+      }
+      // 官方账单是 zip 包，里面是 GBK 的 CSV；这里只处理未压缩的兜底情况
+      final text = utf8.decode(bytes, allowMalformed: true);
+      return _parseAlipayBill(text);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  List<BillRow> _parseAlipayBill(String csv) {
+    final out = <BillRow>[];
+    for (final raw in csv.split('\n')) {
+      final line = raw.trim();
+      if (!line.startsWith('20')) continue;
+      final cols = line.split(',').map((c) => c.trim().replaceAll('#', '')).toList();
+      if (cols.length < 12) continue;
+      // 支付宝明细列：交易号,商户订单号,业务类型,商品名称,创建时间,完成时间,门店编号,门店名称,操作员,终端号,对方账户,订单金额,...
+      final tradeNo = cols[0];
+      final outTradeNo = cols[1];
+      if (outTradeNo.isEmpty) continue;
+      final amount = double.tryParse(cols[11]) ?? 0;
+      final refund = cols.length > 12 ? (double.tryParse(cols[12]) ?? 0) : 0;
+      out.add(BillRow(
+        outTradeNo: outTradeNo,
+        transactionId: tradeNo,
+        amountCents: (amount * 100).round(),
+        refundedCents: (refund * 100).round(),
+        paidAt: cols[5].isEmpty ? null : cols[5],
+      ));
+    }
+    return out;
+  }
+
   // ---------------- 内部实现 ----------------
 
   Future<Map<String, dynamic>> _call(String method, String bizContent, String? notifyUrl) async {
