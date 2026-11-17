@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   CalendarCheck, CheckCircle2, TrendingUp, Wallet,
 } from 'lucide-react'
-import { backendDashboard } from '../../services/backend'
+import { backendDashboard, backendBackup } from '../../services/backend'
 import { BarChart } from '../../components/Chart'
 import { Card, Skeleton, StatusTag, Tag } from '../../components/ui'
 import type { RechargeRecord } from '../../types'
@@ -27,10 +27,12 @@ interface Overview {
 const KIND_TEXT: Record<string, string> = { studio: '影棚', photo: '正片', event: '场照' }
 
 export default function Dashboard() {
+  const [bkAt, setBkAt] = useState<string | null>(null)
   const [data, setData] = useState<Overview | null>(null)
   const [tab, setTab] = useState<'booking' | 'recharge'>('booking')
 
   useEffect(() => {
+    backendBackup.status().then(r => setBkAt(r.lastBackupAt)).catch(() => {})
     backendDashboard.overview().then((o) => {
       type St = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'scheduled'
       const norm = (st: string): St =>
@@ -88,6 +90,17 @@ export default function Dashboard() {
             <div className="d">{s.d}</div>
           </div>
         ))}
+      </div>
+
+      <div className="row-between card card-pad" style={{ padding: '10px 16px' }}>
+        <div className="row fs13" style={{ gap: 8 }}>
+          <span className="muted">上次备份</span>
+          <b style={{ color: bkAt ? 'var(--ok)' : 'var(--coral)' }}>
+            {bkAt ?? '从未备份'}
+          </b>
+          {!bkAt && <span className="muted fs12">建议去「系统设置 → 数据备份」点一次</span>}
+        </div>
+        <Link to="/admin/settings" className="fs12" style={{ color: 'var(--gold)' }}>去备份 →</Link>
       </div>
 
       <Card>

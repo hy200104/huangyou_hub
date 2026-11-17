@@ -11,6 +11,7 @@ import '../core/http.dart';
 import '../modules/api/api_module.dart';
 import '../modules/registry.dart';
 import '../modules/webapp_module.dart';
+import 'audit.dart';
 import 'auth.dart';
 import 'views.dart';
 
@@ -223,7 +224,10 @@ Handler buildApp({
 
   Future<Response> dispatch(Request req) async {
     try {
-      return await router.call(req);
+      final res = await router.call(req);
+      // 所有后台写操作都进审计日志（业务处理里已单独记录的不会重复）
+      return await auditMutation(db, req, res,
+          storeId: storeId, sessions: sessions);
     } on DomainException catch (e) {
       return htmlResponse(
         page(title: '出错了', body: '<div class="empty">${esc(e.message)}</div>'),

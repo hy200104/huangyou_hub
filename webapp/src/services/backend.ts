@@ -768,3 +768,35 @@ export const backendDayClose = {
       byChannel: { channel: string; amountCents: number }[]
     }>(`/api/v1/dayclose?date=${date}`),
 }
+
+/** 数据库备份 */
+export const backendBackup = {
+  status: () => call<{
+    lastBackupAt: string | null
+    lastBackupFile: string | null
+    lastBackupSizeBytes: number | null
+    count: number
+    totalBytes: number
+    dbSizeBytes: number
+    dir: string
+    recent: { file: string; sizeBytes: number; at: string }[]
+    lastCheck: {
+      file?: string; at?: string; sizeBytes?: number
+      integrityOk?: boolean; tables?: number; matchLive?: boolean
+      mismatch?: Record<string, { live: number; backup: number }>
+    }
+  }>('/api/v1/admin/backup'),
+
+  create: () => post<{
+    file: string
+    sizeBytes: number
+    dbSizeBytes: number
+    durationMs: number
+    at: string
+    validation: {
+      integrity: string; integrityOk: boolean; tables: number
+      rows: Record<string, number>; matchLive: boolean
+      mismatch: Record<string, { live: number; backup: number }>
+    }
+  }>('/api/v1/admin/backup', {}),
+}
