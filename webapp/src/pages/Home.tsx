@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { backendConfig, backendPromotions, type BackendPromotion } from '../services/backend'
+import HumanGate from '../components/HumanGate'
 import { Aperture, ArrowRight, Camera, CalendarClock, MapPin, Megaphone, Navigation, Phone, Sparkles, Wallet } from 'lucide-react'
 
 const MODULES = [
@@ -22,7 +23,7 @@ const MODULES = [
   },
 ]
 
-export default function Home() {
+function HomePage() {
   const [promos, setPromos] = useState<BackendPromotion[] | null>(null)
   const [shop, setShop] = useState<{
     name: string; address: string; lat: string; lng: string; phone: string
@@ -199,5 +200,17 @@ export default function Home() {
         )}
       </div>
     </div>
+  )
+}
+
+
+/** 首页：先过人机验证，再渲染内容 */
+
+/** 首页：先过人机验证，再渲染内容 */
+export default function Home() {
+  return (
+    <HumanGate>
+      <HomePage />
+    </HumanGate>
   )
 }

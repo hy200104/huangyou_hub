@@ -46,6 +46,8 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
       'turnstileSiteKey': configOf(db, 'turnstile_site_key') ?? '',
       // 不回传明文密钥，只告诉前端配没配
       'turnstileSecretSet': secret.isNotEmpty,
+      'turnstileEnabled': (configOf(db, 'turnstile_enabled') ?? '0') == '1',
+      'gatePassHours': int.tryParse(configOf(db, 'gate_pass_hours') ?? '') ?? 12,
       'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 8000,
       'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
       'payQrWechat': _qrUrl('pay_qr_wechat'),
@@ -106,6 +108,16 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
     final secret = (f['turnstileSecret'] ?? '').trim();
     if (secret.isNotEmpty) put('turnstile_secret', secret);
 
+    // 人机验证总开关（默认关）：开店前由店家自己打开
+    if (f.containsKey('turnstileEnabled')) {
+      put('turnstile_enabled', (f['turnstileEnabled'] ?? '') == '1' ? '1' : '0');
+    }
+    // 通过一次管多久（小时）
+    if (f.containsKey('gatePassHours')) {
+      final h = int.tryParse((f['gatePassHours'] ?? '').trim());
+      if (h != null && h > 0) put('gate_pass_hours', (h.clamp(1, 720)).toString());
+    }
+
     // 允许一键关闭
     if ((f['disable'] ?? '') == '1') {
       put('turnstile_secret', '');
@@ -115,6 +127,8 @@ void mountMemberConfigApi(Router router, AppContext ctx, {SessionStore? sessions
     return ok({
       'turnstileSiteKey': configOf(db, 'turnstile_site_key') ?? '',
       'turnstileSecretSet': s2.isNotEmpty,
+      'turnstileEnabled': (configOf(db, 'turnstile_enabled') ?? '0') == '1',
+      'gatePassHours': int.tryParse(configOf(db, 'gate_pass_hours') ?? '') ?? 12,
       'photoPriceCents': int.tryParse(configOf(db, 'photo_price_cents') ?? '') ?? 8000,
       'photoServiceName': configOf(db, 'photo_service_name') ?? '正片拍摄',
       'shopName': configOf(db, 'shop_name') ?? '',

@@ -10,6 +10,8 @@ export default function Settings() {
   const [siteKey, setSiteKey] = useState('')
   const [secret, setSecret] = useState('')
   const [secretSet, setSecretSet] = useState(false)
+  const [gateOn, setGateOn] = useState(false)
+  const [gateHours, setGateHours] = useState('12')
 
   // 收款码
   const [qrWechat, setQrWechat] = useState<string | null>(null)
@@ -72,6 +74,8 @@ export default function Settings() {
     backendConfig.admin()
       .then((c) => {
         setSiteKey(c.turnstileSiteKey)
+        setGateOn(!!c.turnstileEnabled)
+        setGateHours(String(c.gatePassHours ?? 12))
         setSecretSet(c.turnstileSecretSet)
         setQrWechat(c.payQrWechat)
         setQrAlipay(c.payQrAlipay)
@@ -572,16 +576,39 @@ export default function Settings() {
       </div>
 
       <div className="card card-pad">
-        <div className="h3 row" style={{ gap: 8 }}>
+        <div className="h3 row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <ShieldCheck size={16} /> 人机验证（Cloudflare Turnstile）
-          <Tag tone={secretSet ? 'ok' : 'default'}>{secretSet ? '已启用' : '未启用'}</Tag>
+          <Tag tone={gateOn && secretSet ? 'ok' : 'default'}>
+            {gateOn && secretSet ? '已开' : '已关'}
+          </Tag>
         </div>
         <p className="sub mb16">
-          启用后，顾客在会员充值页注册会员时必须通过人机验证，用来挡批量注册。
-          密钥在 Cloudflare 控制台 → Turnstile 创建站点后获得，免费。
+          开启后，顾客<b>第一次进首页</b>时验证一次，通过后 {gateHours} 小时内不再打扰。
+          用来挡脚本刷单、占名额。密钥在 Cloudflare 控制台 → Turnstile 创建站点后获得，免费。
         </p>
+        <div className="note mb16" style={{ borderColor: gateOn && secretSet ? 'rgba(63,207,142,.4)' : 'rgba(224,176,96,.45)' }}>
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <b>{gateOn && secretSet ? '当前：进首页要验证' : '当前：不验证，任何人直接进站'}</b>
+              <div className="muted fs12 mt8">
+                {gateOn && secretSet
+                  ? '顾客打开首页先过一道验证，12 小时内只验一次。'
+                  : '开关关着或密钥没填时不会弹验证——两样都齐了才会生效。'}
+              </div>
+            </div>
+            <label className="row fs13" style={{ gap: 8, cursor: 'pointer', flex: 'none' }}>
+              <input type="checkbox" checked={gateOn}
+                style={{ width: 18, height: 18, accentColor: 'var(--gold)' }}
+                onChange={(e) => setGateOn(e.target.checked)} />
+              启用进站验证
+            </label>
+          </div>
+        </div>
         <Field label="Site Key（公开，显示在前端）">
           <Input value={siteKey} onChange={setSiteKey} placeholder="0x4AAAAAAA..." />
+        </Field>
+        <Field label="验证通过后免验时长（小时）" hint="默认 12 小时，到期后下次进站再验一次">
+          <Input value={gateHours} onChange={setGateHours} placeholder="12" />
         </Field>
         <Field
           label="Secret Key（私密，只存服务端）"
@@ -592,21 +619,30 @@ export default function Settings() {
         <div className="row" style={{ gap: 10 }}>
           <Button size="sm" onClick={async () => {
             try {
-              const r = await backendConfig.save({ turnstileSiteKey: siteKey, turnstileSecret: secret })
+              const r = await backendConfig.save({
+                turnstileSiteKey: siteKey, turnstileSecret: secret,
+                turnstileEnabled: gateOn ? '1' : '0',
+                gatePassHours: gateHours,
+              })
               setSecretSet(r.turnstileSecretSet)
+              setGateOn(!!r.turnstileEnabled)
               setSecret('')
-              toast.push(r.turnstileSecretSet ? '已启用人机验证' : '已保存')
+              toast.push(
+                !r.turnstileSecretSet ? '已保存（还没填密钥，验证不会生效）'
+                  : r.turnstileEnabled ? '已开启进站人机验证' : '已保存 · 验证仍关闭',
+              )
             } catch (e) {
               toast.push((e as Error).message, 'err')
             }
           }}>保存</Button>
           {secretSet && (
             <Button size="sm" variant="danger" onClick={async () => {
-              if (!confirm('关闭人机验证？')) return
+              if (!confirm('关闭进站人机验证？关闭后任何人可以直接进站')) return
               try {
                 await backendConfig.save({ disable: '1' })
                 setSecretSet(false)
-                toast.push('已关闭人机验证')
+                setGateOn(false)
+                toast.push('已关闭进站人机验证')
               } catch (e) {
                 toast.push((e as Error).message, 'err')
               }
@@ -614,7 +650,8 @@ export default function Settings() {
           )}
         </div>
         <div className="note mt12">
-          未配置密钥时注册流程不受影响；配置后若校验服务不可达，会按「放行」处理，避免顾客充不了值。
+          开关和密钥两样都齐了才会真的弹验证。校验服务连不上时按「放行」处理，
+          宁可少拦一次机器人，也不能让真实顾客进不来。
         </div>
       </div>
 

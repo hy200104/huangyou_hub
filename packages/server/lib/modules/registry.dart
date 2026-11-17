@@ -15,6 +15,7 @@ import 'api/event_admin.dart';
 import 'api/ops.dart';
 import 'api/upload.dart';
 import 'api/promotion.dart';
+import 'api/human_gate.dart';
 import 'api/todos.dart';
 import 'api/track2.dart';
 import 'intake/intake_module.dart';
@@ -93,11 +94,13 @@ final List<ModuleDef> appModules = [
       mountUploadApi(router, ctx);
       mountOpsApi(router, ctx);
       mountTodoApi(router, ctx);
+      mountHumanGateApi(router, ctx);
     },
     publicPaths: const {
       // 只放「真的需要匿名访问」的接口。
       // 后台类（members / bookings / dayclose / audit / admin/*）不再列出：
       // 未登录时外壳直接 401，路由内部还有一层校验，等于双保险。
+      '/api/v1/gate',                   // 进站人机验证：查状态、提交 token
       '/api/v1/pay',                    // 扫码支付：出码、回调、扫码页
       '/api/v1/health', '/api/v1/login', '/api/v1/logout',
       '/api/v1/member/login', '/api/v1/member/logout',

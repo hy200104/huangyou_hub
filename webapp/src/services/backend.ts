@@ -207,6 +207,7 @@ export const backendConfig = {
   }>('/api/v1/public/config'),
   admin: () => call<{
     turnstileSiteKey: string; turnstileSecretSet: boolean
+    turnstileEnabled: boolean; gatePassHours: number
     photoPriceCents: number; photoServiceName: string
     payQrWechat: string | null; payQrAlipay: string | null; payNotice: string
     shopName: string; shopAddress: string; shopLat: string; shopLng: string; shopPhone: string
@@ -216,8 +217,12 @@ export const backendConfig = {
     shopName?: string; shopAddress?: string; shopLat?: string; shopLng?: string; shopPhone?: string
     payNotice?: string
     turnstileSiteKey?: string; turnstileSecret?: string; disable?: string
+    turnstileEnabled?: string; gatePassHours?: string
   }) =>
-    post<{ turnstileSiteKey: string; turnstileSecretSet: boolean }>('/api/v1/admin/config', f),
+    post<{
+      turnstileSiteKey: string; turnstileSecretSet: boolean
+      turnstileEnabled: boolean; gatePassHours: number
+    }>('/api/v1/admin/config', f),
 }
 
 export interface BackendRechargeRow {
@@ -922,4 +927,18 @@ export interface TodoBoard {
 
 export const backendTodos = {
   list: () => call<TodoBoard>('/api/v1/admin/todos'),
+}
+
+// ---------------- 进站人机验证 ----------------
+
+export interface GateStatus {
+  required: boolean
+  passed: boolean
+  siteKey: string
+  passHours: number
+}
+
+export const backendGate = {
+  status: () => call<GateStatus>('/api/v1/gate/status'),
+  verify: (token: string) => post<{ ok?: boolean }>('/api/v1/gate/verify', { token }),
 }

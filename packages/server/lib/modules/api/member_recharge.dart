@@ -5,7 +5,6 @@ import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
 import '../../core/rate_limit.dart';
-import '../../core/turnstile.dart';
 import '../../src/auth.dart';
 import '../../core/http.dart';
 import 'member_common.dart';
@@ -115,19 +114,6 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
       return fail('bad_phone', '请输入正确的手机号');
     }
     if (planId.isEmpty) return fail('bad_plan', '请选择充值套餐');
-
-    // 人机校验：只有配置了 Turnstile 密钥才生效
-    final secret = configOf(db, 'turnstile_secret') ?? '';
-    Turnstile.configure(secret: secret);
-    if (Turnstile.enabled) {
-      final token = (f['turnstileToken'] ?? '').trim();
-      if (token.isEmpty) return fail('need_captcha', '请先完成人机验证', status: 403);
-      final ok = await Turnstile.verify(
-        token,
-        req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'],
-      );
-      if (!ok) return fail('bad_captcha', '人机验证未通过，请重试', status: 403);
-    }
 
     // 已有待确认订单就直接复用（重复点击不该被限流误伤）——放在限流之前
     final dup0 = db.select(
@@ -394,21 +380,6 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
     );
     if (waitIp != null) {
       return fail('too_frequent', '操作太频繁，请 $waitIp 秒后再试', status: 429);
-    }
-
-    // 人机校验：只有配置了 Turnstile 密钥才生效
-    final secret = configOf(db, 'turnstile_secret') ?? '';
-    Turnstile.configure(secret: secret);
-    if (Turnstile.enabled) {
-      final token = (f['turnstileToken'] ?? '').trim();
-      if (token.isEmpty) {
-        return fail('need_captcha', '请先完成人机验证', status: 403);
-      }
-      final ok = await Turnstile.verify(
-        token,
-        req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'],
-      );
-      if (!ok) return fail('bad_captcha', '人机验证未通过，请重试', status: 403);
     }
 
     final planRow = db.select(
