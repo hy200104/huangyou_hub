@@ -91,6 +91,64 @@ export default function Settings() {
 
   return (
     <div className="col" style={{ gap: 16, maxWidth: 860 }}>
+      {/* ---------- 正片 / 场照收款码（与会员充值分开） ---------- */}
+      <div className="card card-pad">
+        <div className="h3 row" style={{ gap: 8 }}>
+          <Camera size={16} /> 正片 / 场照收款码
+        </div>
+        <p className="sub mb16">
+          顾客提交正片或场照预约后，会弹出这里的收款码付款，扫完点「我已完成付款」通知你，
+          你再在「正片/场照后台管理」点确认收款。<b>这张码和下面「收款码（会员充值）」那张是分开的</b>，
+          可以放不同账号。
+        </p>
+        <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
+          {([
+            ['photo-wechat', '微信收款码（正片/场照）', photoQrWechat],
+            ['photo-alipay', '支付宝收款码（正片/场照）', photoQrAlipay],
+          ] as const).map(([which, label, url]) => (
+            <div key={which} className="center">
+              <div style={{
+                width: 150, height: 150, borderRadius: 12, overflow: 'hidden',
+                background: 'rgba(255,255,255,.05)', display: 'flex',
+                alignItems: 'center', justifyContent: 'center', marginBottom: 8,
+              }}>
+                {url
+                  ? <img src={url} alt={label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  : <span className="muted fs12">未上传</span>}
+              </div>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={uploadingQr === which}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!f) return
+                  if (f.size > 3 * 1024 * 1024) { toast.push('图片不能超过 3MB', 'err'); return }
+                  const reader = new FileReader()
+                  reader.onload = async () => {
+                    setUploadingQr(which)
+                    try {
+                      const r = await backendUploads.qrcode(which, String(reader.result))
+                      if (which === 'photo-wechat') setPhotoQrWechat(r.url)
+                      else setPhotoQrAlipay(r.url)
+                      toast.push('收款码已上传')
+                    } catch (err) {
+                      toast.push((err as Error).message, 'err')
+                    } finally {
+                      setUploadingQr('')
+                    }
+                  }
+                  reader.readAsDataURL(f)
+                }}
+                style={{ fontSize: 12, maxWidth: 150 }}
+              />
+              <div className="muted fs12">{label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* ---------- 后台账号（白名单） ---------- */}
       <div className="card card-pad">
         <div className="row-between mb12">
@@ -210,64 +268,6 @@ export default function Settings() {
         </div>
       </div>
 
-
-      {/* ---------- 正片 / 场照收款码（与会员充值分开） ---------- */}
-      <div className="card card-pad">
-        <div className="h3 row" style={{ gap: 8 }}>
-          <Camera size={16} /> 正片 / 场照收款码
-        </div>
-        <p className="sub mb16">
-          顾客提交正片或场照预约后，会弹出这里的收款码付款，扫完点「我已完成付款」通知你，
-          你再在「正片/场照后台管理」点确认收款。<b>这张码和上面会员充值的那张是分开的</b>，
-          可以放不同账号。
-        </p>
-        <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
-          {([
-            ['photo-wechat', '微信收款码（正片/场照）', photoQrWechat],
-            ['photo-alipay', '支付宝收款码（正片/场照）', photoQrAlipay],
-          ] as const).map(([which, label, url]) => (
-            <div key={which} className="center">
-              <div style={{
-                width: 150, height: 150, borderRadius: 12, overflow: 'hidden',
-                background: 'rgba(255,255,255,.05)', display: 'flex',
-                alignItems: 'center', justifyContent: 'center', marginBottom: 8,
-              }}>
-                {url
-                  ? <img src={url} alt={label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                  : <span className="muted fs12">未上传</span>}
-              </div>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={uploadingQr === which}
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!f) return
-                  if (f.size > 3 * 1024 * 1024) { toast.push('图片不能超过 3MB', 'err'); return }
-                  const reader = new FileReader()
-                  reader.onload = async () => {
-                    setUploadingQr(which)
-                    try {
-                      const r = await backendUploads.qrcode(which, String(reader.result))
-                      if (which === 'photo-wechat') setPhotoQrWechat(r.url)
-                      else setPhotoQrAlipay(r.url)
-                      toast.push('收款码已上传')
-                    } catch (err) {
-                      toast.push((err as Error).message, 'err')
-                    } finally {
-                      setUploadingQr('')
-                    }
-                  }
-                  reader.readAsDataURL(f)
-                }}
-                style={{ fontSize: 12, maxWidth: 150 }}
-              />
-              <div className="muted fs12">{label}</div>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {/* ---------- 支付配置 ---------- */}
       <div className="card card-pad">
