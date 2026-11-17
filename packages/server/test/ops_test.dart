@@ -183,8 +183,8 @@ void main() {
     });
 
     test('能查到正片与场照', () async {
-      final p = await post('/api/v1/track2/photo-orders', { 'customerName': '张三', 'wechat': '123456789', 'phone': '13800001234',
-      }, auth: false);
+      final p = await post('/api/v1/track2/photo-orders', {'customerName': '张三', 'wechat': '123456789',
+        'phone': '13800001234', 'theme': '测试', 'date': '2026-12-17', 'period': 'afternoon'}, auth: false);
       final pNo = body(await p.readAsString())['data']['orderNo'] as String;
       final r1 = await post('/api/v1/orders/lookup', {'orderNo': pNo, 'phone': '13800001234'}, auth: false);
       expect(body(await r1.readAsString())['data']['kind'], 'photo');

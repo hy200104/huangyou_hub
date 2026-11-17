@@ -27,6 +27,14 @@ String newId() {
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
-/// 单据号：前缀 + 日期 + 4 位流水，如 R20250301-0001
-String orderNo(String prefix, DateTime at, int seq) =>
-    '$prefix${fmtDate(at).replaceAll('-', '')}-${seq.toString().padLeft(4, '0')}';
+/// 单据号：前缀 + 日期 + 4 位流水 + 4 位随机码，如 R20250301-0001-K7Q2
+///
+/// 流水号连续递增，只看它就能推出当天单量、也能挨个枚举；
+/// 末尾加随机码后，必须知道完整单号才能查到（订单查询还要手机号匹配）。
+String orderNo(String prefix, DateTime at, int seq) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  final r = DateTime.now().microsecondsSinceEpoch;
+  final tail = List.generate(4, (i) => alphabet[(r >> (i * 5)) % alphabet.length]).join();
+  return '$prefix${fmtDate(at).replaceAll('-', '')}-'
+      '${seq.toString().padLeft(4, '0')}-$tail';
+}

@@ -6,6 +6,7 @@ import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
 import '../../core/http.dart';
+import '../../src/audit.dart';
 import '../../src/auth.dart';
 import 'times_hold.dart';
 
@@ -55,6 +56,17 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
   // ---------------- 登录 ----------------
   router.post('/api/v1/login', (Request req) async {
     final f = await readForm(req);
+    // 登录失败审计 + 连续失败锁定（以前错了不留痕，可以无限试）
+    final loginIp = req.headers['cf-connecting-ip'] ??
+        (req.headers['x-forwarded-for']?.split(',').first.trim()) ?? 'unknown';
+    void auditFail(String account, String reason) => writeAudit(db,
+          storeId: storeId,
+          operatorId: null,
+          action: 'auth.login_failed',
+          entityType: 'staff',
+          entityId: account.isEmpty ? '-' : account,
+          after: {'reason': reason, 'ip': loginIp},
+          terminal: 'web');
     // 中文输入法常把数字打成全角，账号统一归一化成半角再去空格
     final loginName = normalizeLoginName(f['loginName'] ?? '');
     final pw = f['password'] ?? '';
@@ -70,10 +82,23 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         return _err('bad_input', '请输入账号和密码', status: 401);
       }
       final rows = db.select(
-        'SELECT id, pin_hash, status FROM staff WHERE login_name=? LIMIT 1', [loginName],
+        'SELECT id, pin_hash, status, failed_count, locked_until FROM staff '
+        'WHERE login_name=? LIMIT 1',
+        [loginName],
       );
       if (rows.isEmpty || rows.first['status'] != 'active') {
+        auditFail(loginName, 'account_not_found');
         return _err('bad_credentials', '账号或密码不正确', status: 401);
+      }
+      // 连续失败 5 次锁 15 分钟
+      final lockedUntil = rows.first['locked_until'] as String?;
+      if (lockedUntil != null && lockedUntil.isNotEmpty) {
+        final until = DateTime.tryParse(lockedUntil.replaceFirst(' ', 'T'));
+        if (until != null && until.isAfter(ctx.now())) {
+          final mins = until.difference(ctx.now()).inMinutes + 1;
+          auditFail(loginName, 'locked');
+          return _err('locked', '连续输错太多次，请 $mins 分钟后再试', status: 429);
+        }
       }
       final staffId0 = rows.first['id'] as String;
       final stored = rows.first['pin_hash'] as String?;
@@ -107,8 +132,17 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
       }
 
       if (!verifyPassword(pw, stored)) {
+        final fails = _int(rows.first['failed_count']) + 1;
+        final lock = fails >= 5
+            ? ctx.now().add(const Duration(minutes: 15)).toIso8601String().replaceFirst('T', ' ').substring(0, 19)
+            : null;
+        db.execute('UPDATE staff SET failed_count=?, locked_until=? WHERE id=?',
+            [fails, lock, rows.first['id']]);
+        auditFail(loginName, fails >= 5 ? 'wrong_password_locked' : 'wrong_password');
         return _err('bad_credentials', '账号或密码不正确', status: 401);
       }
+      // 登录成功：清掉失败计数
+      db.execute('UPDATE staff SET failed_count=0, locked_until=NULL WHERE id=?', [rows.first['id']]);
       final staffId = staffId0;
       final token = SessionStore(db).create(
         staffId: staffId,
@@ -195,6 +229,11 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
           'SELECT COALESCE(SUM(amount_cents),0) AS s FROM payment_record '
           'WHERE is_external=1 AND substr(created_at,1,10) LIKE ?', ['$month%'],
         ).first['s']);
+        // 今日登录失败次数：异常时看板会标红，提示有人试密码
+        final loginFails = _int(db.select(
+          "SELECT COUNT(*) AS c FROM audit_log WHERE action='auth.login_failed' "
+          'AND substr(created_at,1,10)=?', [d],
+        ).first['c']);
         final liab = db.select(
           "SELECT COALESCE(SUM(remaining_times - held_times),0) AS t, "
           'COALESCE(SUM(remaining_times * unit_value_cents),0) AS c '
@@ -226,6 +265,7 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
           'pending': pending,
           'monthRevenueCents': monthRevenue,
           'monthCashCents': monthCash,
+          'loginFailuresToday': loginFails,
           'liabilityTimes': _int(liab['t']),
           'liabilityCents': _int(liab['c']),
           'trend': trend,

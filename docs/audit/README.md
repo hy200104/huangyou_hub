@@ -1,6 +1,11 @@
-# 代码审计报告
+# 代码审计与修复报告
 
-`代码审计报告-20261117.pdf` —— 10 页，覆盖逻辑错误、业务口径、并发与安全。
+| 文件 | 内容 |
+|---|---|
+| `代码审计报告-20261117.pdf` | 10 页：15 项问题的发现、复现证据、影响评估 |
+| `问题修复报告-20261117.pdf` | 9 页：15 项问题的改前/改后对比与线上验证结果 |
+
+审计发现的 15 项问题**已全部修复**，287 个后端测试全过。
 
 ## 重新生成
 
@@ -9,9 +14,10 @@
 cd /Users/lvyanlin/Documents/deepseek-harness/default-workspace
 python3 -m pip install --target ./.pylib-pdf fpdf2
 
-# 生成
+# 生成两份报告
 cd studio-app
 PYTHONPATH=../.pylib-pdf python3 docs/audit/gen_report.py docs/audit/代码审计报告-20261117.pdf
+PYTHONPATH=../.pylib-pdf python3 docs/audit/gen_fix_report.py docs/audit/问题修复报告-20261117.pdf
 ```
 
 字体用 macOS 自带的 `Arial Unicode.ttf`（换了机器改脚本顶部的 `FONT` 常量）。

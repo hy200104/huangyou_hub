@@ -117,6 +117,9 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'member', 'pin_plain', 'TEXT');
   // 后台白名单登录：账号 + 密码
   _ensureColumn(db, 'staff', 'login_name', 'TEXT');
+  // 店员登录失败计数与锁定（连续 5 次错锁 15 分钟）
+  _ensureColumn(db, 'staff', 'failed_count', 'INTEGER NOT NULL DEFAULT 0');
+  _ensureColumn(db, 'staff', 'locked_until', 'TEXT');
   // 正片按小时计价
   _ensureColumn(db, 'photo_order', 'hours', 'INTEGER NOT NULL DEFAULT 2');
   _ensureColumn(db, 'event_order', 'is_mutual', 'INTEGER NOT NULL DEFAULT 0');
@@ -130,6 +133,8 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'photo_order', 'paid_notified_at', 'TEXT');
   _relaxTrack2Channel(db);
   ensurePayTables(db);
+  // 钱到了但单据不认（比如订单已取消）：记下来等退款
+  _ensureColumn(db, 'pay_intent', 'anomaly', 'TEXT');
   // 影棚预约的支付方式：在线支付 / 会员卡
   _ensureColumn(db, 'booking', 'pay_method', "TEXT NOT NULL DEFAULT 'online'");
   _dropServiceItemFk(db);
@@ -516,6 +521,9 @@ void _ensureIndexes(Database db) {
     'CREATE INDEX IF NOT EXISTS idx_recharge_phone ON recharge_order(phone)',
     // 场照订单
     'CREATE INDEX IF NOT EXISTS idx_event_order_status ON event_order(store_id, status)',
+    // 同一影棚同一开始时间只能有一张未取消的单（防连点/并发重复提交）
+    'CREATE UNIQUE INDEX IF NOT EXISTS uq_booking_slot ON booking(studio_id, start_at) '
+        "WHERE status != 'cancelled'",
   ];
   for (final sql in idx) {
     try {

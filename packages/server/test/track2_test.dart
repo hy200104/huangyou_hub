@@ -50,7 +50,7 @@ void main() {
     test('下单成功并写入独立收款流水（单价 × 小时）', () async {
       final r = await post('/api/v1/track2/photo-orders', {
         'customerName': '林小满', 'phone': '13800001234',
-        'theme': '秋日胶片', 'scene': 'outdoor', 'date': '2025-04-01', 'period': 'afternoon',
+        'theme': '秋日胶片', 'scene': 'outdoor', 'date': '2026-12-17', 'period': 'afternoon',
         'wechat': 'linxm', 'costume': '风衣',
       });
       expect(r.statusCode, 200);
@@ -74,7 +74,7 @@ void main() {
 
     test('同一单不能重复收款', () async {
       final r = await post('/api/v1/track2/photo-orders', {
-        'customerName': '林小满', 'phone': '13800001234', 'wechat': '123456789',
+        'theme': '测试主题', 'date': '2026-12-17', 'period': 'afternoon', 'customerName': '林小满', 'phone': '13800001234', 'wechat': '123456789',
       });
       final id = body(await r.readAsString())['data']['id'] as String;
       final first = await post('/api/v1/track2/photo-orders/$id/collect', {'channel': 'cash'});
@@ -86,7 +86,7 @@ void main() {
 
     test('收款后订单带上 paidAt，列表里能看出已收', () async {
       final r = await post('/api/v1/track2/photo-orders', {
-        'customerName': '林小满', 'phone': '13800001234', 'wechat': '123456789',
+        'theme': '测试主题', 'date': '2026-12-17', 'period': 'afternoon', 'customerName': '林小满', 'phone': '13800001234', 'wechat': '123456789',
       });
       final id = body(await r.readAsString())['data']['id'] as String;
       await post('/api/v1/track2/photo-orders/$id/collect', {'channel': 'alipay'});
@@ -98,7 +98,7 @@ void main() {
 
     test('手机号不合法 → 400', () async {
       final r = await post('/api/v1/track2/photo-orders', {
-        'customerName': 'x', 'wechat': '123456789', 'phone': '123',
+        'theme': '测试主题', 'date': '2026-12-17', 'period': 'afternoon', 'customerName': 'x', 'wechat': '123456789', 'phone': '123',
       });
       expect(r.statusCode, 400);
       expect(db.select('SELECT COUNT(*) AS c FROM photo_order').first['c'], 0);
@@ -152,7 +152,7 @@ void main() {
 
       // 轨道二下单 + 确认收款
       final pr = await post('/api/v1/track2/photo-orders', {
-        'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
+        'theme': '测试主题', 'date': '2026-12-17', 'period': 'afternoon', 'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
       });
       final pid = body(await pr.readAsString())['data']['id'];
       await post('/api/v1/track2/photo-orders/$pid/collect', {'channel': 'wechat'});
@@ -173,7 +173,7 @@ void main() {
   group('独立统计', () {
     test('轨道二概览只统计自己的单据', () async {
       await post('/api/v1/track2/photo-orders', {
-        'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
+        'theme': '测试主题', 'date': '2026-12-17', 'period': 'afternoon', 'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
       });
       await post('/api/v1/track2/event-orders', {
         'slotId': 'ev1s1', 'customerName': '苏禾', 'phone': '13700003333',

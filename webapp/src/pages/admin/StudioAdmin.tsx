@@ -173,7 +173,9 @@ export default function StudioAdmin() {
       const mustCash = d.depositPaidCents > 0
       const wantTimes = (d as { payMethod?: string }).payMethod === 'times_card'
       setSettleMethod(mustCash || d.memberName == null ? 'cash' : (wantTimes ? 'times' : 'cash'))
-      setTimesNeeded('1')
+      // 默认扣「本单下单时冻结的档数」，店员可以改
+      const held = d.timesHeld ?? 0
+      setTimesNeeded(String(held > 0 ? held : 1))
       setCashInput((((d.listAmountCents - d.depositPaidCents) / 100)).toFixed(2))
     } catch (e) {
       toast.push((e as Error).message, 'err')
@@ -645,7 +647,14 @@ export default function StudioAdmin() {
                     {detailData.memberName == null && (
                       <div className="note danger mb12">该预约没有绑定会员，无法扣次数。</div>
                     )}
-                    <Field label="扣几次" required hint={`最多 ${detailData.timesBalance} 次`}>
+                    {detailData.timesHeld > 0 && Number(timesNeeded) < detailData.timesHeld && (
+                      <div className="note danger mb12">
+                        这单下单时冻结了 <b>{detailData.timesHeld} 次</b>，现在只扣 {timesNeeded || 0} 次，
+                        等于少收钱。确认要这样核销吗？
+                      </div>
+                    )}
+                    <Field label="扣几次" required
+                      hint={`本单冻结 ${detailData.timesHeld} 次 · 最多可用 ${detailData.timesBalance} 次`}>
                       <Input
                         type="number"
                         value={timesNeeded}

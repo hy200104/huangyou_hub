@@ -580,6 +580,7 @@ export interface BackendBookingDetail {
   depositPaidCents: number
   status: string
   settled: boolean
+  timesHeld: number
   timesBalance: number
   batches: { id: string; remainingTimes: number; unitValueCents: number; expiryDate: string }[]
 }

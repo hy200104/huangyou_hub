@@ -5,6 +5,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
+import '../../core/anti_abuse.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
 import 'times_hold.dart';
@@ -99,6 +100,11 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
       return _fail('bad_phone', '手机号格式不正确');
     }
+    // 防滥用：同号/同 IP 频率 + 待处理单上限
+    final abuse = AntiAbuse(db).checkOrder(
+        req: req, phone: phone, table: 'booking',
+        phoneColumn: 'customer_phone', maxPending: 0);
+    if (abuse != null) return _fail('too_frequent', abuse, status: 429);
 
     DateTime startAt;
     try {
@@ -118,7 +124,11 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (studioRow.isEmpty) return _fail('not_found', '影棚不存在', status: 404);
     final unit = _i(studioRow.first['price_per_hour_cents']);
     if (unit <= 0) return _fail('no_price', '该影棚还没设置价格，请先到后台设置', status: 409);
-    final amount = (unit * (hours / 2).ceil()).round();
+    // 按「档」计价：一档 2 小时，所以时长必须是 2 的整数倍
+    if (hours % 2 != 0 || hours <= 0) {
+      return _fail('bad_hours', '时长必须是 2 小时的整数倍（一档 2 小时）');
+    }
+    final amount = (unit * (hours ~/ 2)).round();
 
     // 时段冲突：同棚、未取消、区间有交集就拒绝
     final clash = db.select(
@@ -160,7 +170,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       if (memberId == null) {
         return _fail('need_member', '选择会员卡支付时，该手机号还不是会员，请先开卡', status: 409);
       }
-      final unitsNeeded = (hours / 2).ceil();
+      final unitsNeeded = hours ~/ 2;
       final avail = hold.availableTimes(memberId);
       if (avail < unitsNeeded) {
         return _fail('not_enough_times',
@@ -191,7 +201,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
           storeId: storeId,
           bookingId: id,
           memberId: memberId,
-          times: (hours / 2).ceil(),
+          times: hours ~/ 2,
           now: nowStr(),
         );
         if (!okHold) {
@@ -262,6 +272,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       'depositPaidCents': _i(b['deposit_paid_cents']),
       'status': b['status'],
       'settled': settled,
+      'timesHeld': _i(b['times_held']),
       'timesBalance': times,
       'batches': batches,
     });
@@ -293,17 +304,23 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
 
     var batches = <TimesBatch>[];
     if (memberId != null) {
+      // 可用次数 = 剩余 - 冻结（本单自己的冻结要还给它，否则会算少）
       final bs = db.select(
-        "SELECT * FROM times_batch WHERE member_id=? AND status='active' AND remaining_times>0 "
-        'ORDER BY expiry_date',
-        [memberId],
+        "SELECT *, (remaining_times - held_times + COALESCE("
+        "  (SELECT SUM(times) FROM times_hold WHERE booking_id=? AND batch_id=times_batch.id "
+        "   AND status='held'), 0)) AS usable "
+        "FROM times_batch WHERE member_id=? AND status='active' "
+        'AND (remaining_times - held_times + COALESCE('
+        "  (SELECT SUM(times) FROM times_hold WHERE booking_id=? AND batch_id=times_batch.id "
+        "   AND status='held'), 0)) > 0 ORDER BY expiry_date",
+        [id, memberId, id],
       );
       batches = bs
           .map((x) => TimesBatch(
                 id: x['id'] as String,
                 memberId: memberId,
                 totalTimes: _i(x['total_times']),
-                remainingTimes: _i(x['remaining_times']),
+                remainingTimes: _i(x['usable']),
                 unitValueCents: _i(x['unit_value_cents']),
                 expiryDate: DateTime.parse(x['expiry_date'] as String),
                 status: BatchStatus.active,
@@ -325,10 +342,11 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
             '该预约已收定金 ¥${(depositPaid / 100).toStringAsFixed(2)}，请先退定金或改用现金核销',
             status: 409);
       }
-      // 默认按服务项目的 times_cost 扣，允许店员手动改
-      // 不指定就按 1 次核销
-      var want = int.tryParse(f['timesNeeded'] ?? '') ?? 1;
-      if (want <= 0) want = 1;
+      // 默认扣「本单下单时冻结的档数」，允许店员手动改。
+      // 以前默认 1，导致订 2 档只扣 1 次（白送次数）。
+      final heldTimes = _i(b['times_held']);
+      var want = int.tryParse(f['timesNeeded'] ?? '') ?? (heldTimes > 0 ? heldTimes : 1);
+      if (want <= 0) want = heldTimes > 0 ? heldTimes : 1;
 
       final preview = SettlementEngine.preview(SettlementRequest(
         listAmountCents: listAmount,

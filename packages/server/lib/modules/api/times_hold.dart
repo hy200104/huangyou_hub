@@ -55,10 +55,15 @@ class TimesHold {
           storeId, bookingId, memberId, p.batchId, p.take, now,
         ],
       );
+      // 条件更新：即使外部校验被绕过，也绝不把冻结数顶到超过剩余数
       db.execute(
-        'UPDATE times_batch SET held_times = held_times + ? WHERE id=?',
-        [p.take, p.batchId],
+        'UPDATE times_batch SET held_times = held_times + ? '
+        'WHERE id=? AND remaining_times - held_times >= ?',
+        [p.take, p.batchId, p.take],
       );
+      if (db.updatedRows == 0) {
+        throw StateError('冻结次数失败：批次 ${p.batchId} 可用次数不足');
+      }
     }
     db.execute('UPDATE booking SET times_held=? WHERE id=?', [times, bookingId]);
     return true;

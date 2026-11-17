@@ -123,7 +123,7 @@ void main() {
   group('批量状态流转', () {
     Future<String> newBooking() async {
       await post('/api/v1/bookings', {
-        'date': '2025-03-07', 'start': '10:00', 'hours': '1',
+        'date': '2025-03-07', 'start': '10:00', 'hours': '2',
         'studioId': 'studio-a',
         'mode': 'full', 'deposit': '0', 'customerName': '批量测试', 'phone': '13800001234',
       });
@@ -148,7 +148,7 @@ void main() {
 
     test('已收定金的单不能批量取消', () async {
       final created = await post('/api/v1/bookings', {
-        'date': '2025-03-08', 'start': '10:00', 'hours': '1',
+        'date': '2025-03-08', 'start': '10:00', 'hours': '2',
         'studioId': 'studio-a',
         'mode': 'deposit_balance', 'deposit': '50', 'customerName': '有定金', 'phone': '13800001234',
       });

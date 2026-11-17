@@ -7,10 +7,12 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/app_context.dart';
 import '../../core/http.dart';
 import '../../src/audit.dart';
+import '../../src/secret_box.dart';
 import '../../src/qr_svg.dart' show qrSvg;
 import '../../src/auth.dart';
 import 'alipay_channel.dart';
 import 'channel.dart';
+import 'credit.dart';
 import 'mock_channel.dart';
 import 'wechat_channel.dart';
 
@@ -25,7 +27,15 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
   final store = sessions ?? SessionStore(db);
   final storeId = ctx.storeId;
 
-  String cfg(String key) => (configOf(db, key) ?? '').trim();
+  /// 敏感配置（私钥、密钥）落库前加密，读出时解密；老的明文值也能读
+  const secretKeys = {
+    'wechat_api_v3_key', 'wechat_private_key', 'alipay_private_key', 'alipay_public_key',
+  };
+  String cfg(String key) {
+    final raw = (configOf(db, key) ?? '').trim();
+    if (raw.isEmpty) return raw;
+    return secretKeys.contains(key) ? SecretBox.instance.open(raw).trim() : raw;
+  }
   String nowStr() => DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
   String? staffOf(Request req) => store.validate(tokenFromCookies(req.headers['cookie']));
 
@@ -91,39 +101,57 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     return null;
   }
 
-  /// 收款成功后的统一入账（幂等：同一单只入一次）
-  bool settleOrder(String kind, String orderId, int amountCents, String channel, String txnId) {
-    final paid = db.select(
-      "SELECT 1 FROM track2_payment WHERE order_kind=? AND order_id=? AND status='paid' LIMIT 1",
-      [kind, orderId],
-    ).isNotEmpty;
-    if (paid) return false;
-
+  /// 记一条「钱到了但单据不认」的异常，后台要能看到并退款
+  void _recordAnomaly(String outTradeNo, String orderKind, String orderId, int amountCents,
+      String channel, String txnId, String reason) {
     db.execute(
-      'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
-      "VALUES (?,?,?,?,?,?,'paid',?)",
-      ['pay${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId, amountCents, channel, nowStr()],
-    );
-    final table = kind == 'event' ? 'event_order' : 'photo_order';
-    final nextStatus = kind == 'event' ? 'confirmed' : 'scheduled';
-    db.execute(
-      'UPDATE $table SET paid_at=?, pay_channel=?, status=CASE WHEN status=? THEN ? ELSE status END, '
-      'updated_at=? WHERE id=?',
-      [nowStr(), channel, 'pending', nextStatus, nowStr(), orderId],
-    );
-    db.execute(
-      'UPDATE pay_intent SET status=?, transaction_id=?, paid_at=? WHERE order_kind=? AND order_id=?',
-      ['paid', txnId, nowStr(), kind, orderId],
+      "UPDATE pay_intent SET status='paid', transaction_id=?, paid_at=?, anomaly=? "
+      'WHERE out_trade_no=?',
+      [txnId, nowStr(), reason, outTradeNo],
     );
     writeAudit(db,
         storeId: storeId,
         operatorId: null,
-        action: '$kind.pay_success',
-        entityType: table,
-        entityId: orderId,
-        after: {'amountCents': amountCents, 'channel': channel, 'txn': txnId},
+        action: 'pay.anomaly',
+        entityType: 'pay_intent',
+        entityId: outTradeNo,
+        after: {
+          'reason': reason,
+          'orderKind': orderKind,
+          'orderId': orderId,
+          'amountCents': amountCents,
+          'channel': channel,
+        },
         terminal: 'api');
-    return true;
+  }
+
+  /// 收款成功后的统一入账：走 Track2Credit（和手工确认收款共用同一套逻辑）
+  bool settleOrder(String kind, String orderId, int amountCents, String channel, String txnId,
+      {String outTradeNo = ''}) {
+    final credit = Track2Credit(db, storeId: storeId);
+
+    // 订单已取消时，钱到了也不能算收款：记成异常单，等店家退款
+    if (credit.orderCancelled(kind, orderId)) {
+      _recordAnomaly(outTradeNo, kind, orderId, amountCents, channel, txnId, 'paid_after_cancel');
+      return false;
+    }
+    if (credit.alreadyPaid(kind, orderId)) return false;
+
+    final ok = credit.credit(
+      kind: kind,
+      orderId: orderId,
+      amountCents: amountCents,
+      channel: channel,
+      transactionId: txnId,
+    );
+    if (ok) {
+      db.execute(
+        'UPDATE pay_intent SET status=?, transaction_id=?, paid_at=? '
+        'WHERE order_kind=? AND order_id=?',
+        ['paid', txnId, nowStr(), kind, orderId],
+      );
+    }
+    return ok;
   }
 
   // ---------------- 可用通道 ----------------
@@ -212,7 +240,8 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
           final q = await ch.query(outTradeNo);
           if (q.state == PayState.paid && q.paidAmountCents >= (row['amount_cents'] as int)) {
             settleOrder(row['order_kind'] as String, row['order_id'] as String,
-                q.paidAmountCents, row['channel'] as String, q.transactionId ?? '');
+                q.paidAmountCents, row['channel'] as String, q.transactionId ?? '',
+                outTradeNo: outTradeNo);
             db.execute('UPDATE pay_intent SET status=? WHERE out_trade_no=?', ['paid', outTradeNo]);
             return ok({'status': 'paid', 'orderKind': row['order_kind'], 'orderId': row['order_id']});
           }
@@ -242,7 +271,7 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     final row = db.select('SELECT * FROM pay_intent WHERE out_trade_no=?', [cb.outTradeNo]);
     if (row.isEmpty) return Response(404, body: jsonEncode({'code': 'FAIL'}));
     settleOrder(row.first['order_kind'] as String, row.first['order_id'] as String,
-        cb.paidAmountCents, 'wechat', cb.transactionId);
+        cb.paidAmountCents, 'wechat', cb.transactionId, outTradeNo: cb.outTradeNo);
     return Response.ok(jsonEncode({'code': 'SUCCESS', 'message': '成功'}),
         headers: {'content-type': 'application/json'});
   });
@@ -257,7 +286,7 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     final row = db.select('SELECT * FROM pay_intent WHERE out_trade_no=?', [cb.outTradeNo]);
     if (row.isEmpty) return Response.ok('fail');
     settleOrder(row.first['order_kind'] as String, row.first['order_id'] as String,
-        cb.paidAmountCents, 'alipay', cb.transactionId);
+        cb.paidAmountCents, 'alipay', cb.transactionId, outTradeNo: cb.outTradeNo);
     return Response.ok('success');
   });
 
@@ -286,7 +315,8 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (row.isEmpty) return fail('not_found', '支付单不存在', status: 404);
     if (row.first['status'] == 'pending') {
       settleOrder(row.first['order_kind'] as String, row.first['order_id'] as String,
-          row.first['amount_cents'] as int, 'mock', 'MOCK${DateTime.now().millisecondsSinceEpoch}');
+          row.first['amount_cents'] as int, 'mock', 'MOCK${DateTime.now().millisecondsSinceEpoch}',
+          outTradeNo: outTradeNo);
       db.execute('UPDATE pay_intent SET status=? WHERE out_trade_no=?', ['paid', outTradeNo]);
     }
     return Response.ok(
@@ -506,7 +536,13 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     void put(String key, String value) => db.execute(
           'INSERT INTO app_config (key, value, updated_at) VALUES (?,?,?) '
           'ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
-          [key, value, nowStr()],
+          [
+            key,
+            secretKeys.contains(key) && value.isNotEmpty
+                ? SecretBox.instance.seal(value)
+                : value,
+            nowStr(),
+          ],
         );
 
     const map = {
@@ -560,6 +596,7 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
               'channel': r['channel'],
               'amountCents': r['amount_cents'],
               'status': r['status'],
+              'anomaly': r['anomaly'],
               'transactionId': r['transaction_id'],
               'createdAt': r['created_at'],
               'paidAt': r['paid_at'],

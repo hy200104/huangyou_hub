@@ -4,8 +4,10 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../../core/app_context.dart';
+import '../../core/anti_abuse.dart';
 import '../../core/http.dart';
 import '../../src/audit.dart';
+import '../pay/credit.dart';
 import '../../src/auth.dart';
 
 /// 轨道二：正片 / 场照
@@ -45,7 +47,11 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     final d = DateTime.now();
     final stamp = '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
     final seq = (DateTime.now().microsecondsSinceEpoch % 900 + 100).toString();
-    return '$prefix$stamp$seq';
+    // 末尾随机码：单据号不再可枚举
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final r = DateTime.now().microsecondsSinceEpoch;
+    final tail = List.generate(4, (i) => alphabet[(r >> (i * 5)) % alphabet.length]).join();
+    return '$prefix$stamp$seq-$tail';
   }
 
   String voucher() {
@@ -54,18 +60,6 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     return List.generate(5, (i) => alphabet[(r >> (i * 3)) % alphabet.length]).join();
   }
 
-  void recordPayment(String kind, String orderId, int amountCents, {String channel = 'wechat'}) {
-    db.execute(
-      'INSERT INTO track2_payment (id, store_id, order_kind, order_id, amount_cents, channel, status, created_at) '
-      'VALUES (?,?,?,?,?,?,\'paid\',?)',
-      ['pay${DateTime.now().microsecondsSinceEpoch}', storeId, kind, orderId, amountCents, channel, _now()],
-    );
-  }
-
-  bool alreadyPaid(String kind, String orderId) => db.select(
-        "SELECT 1 FROM track2_payment WHERE order_kind=? AND order_id=? AND status='paid' LIMIT 1",
-        [kind, orderId],
-      ).isNotEmpty;
 
   // ================= 展会 =================
   router.get('/api/v1/track2/events', (Request req) {
@@ -144,6 +138,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('bad_phone', '手机号格式不正确');
     }
     if (name.isEmpty) return _fail('bad_name', '请填写联系人');
+    final abuse2 = AntiAbuse(db).checkOrder(
+        req: req, phone: phone, table: 'photo_order', maxPending: 10);
+    if (abuse2 != null) return _fail('too_frequent', abuse2, status: 429);
     // 正片按小时计价：单价（默认 ¥80/小时）× 小时数
     final unitCents = _i(
       configOf(db, 'photo_price_cents')?.trim().isNotEmpty == true
@@ -161,6 +158,30 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     final qq = (f['wechat'] ?? '').trim();
     if (qq.isEmpty) return _fail('bad_qq', '请填写 QQ');
 
+    // 拍摄日期：必填、格式正确、不能是过去（以前接口层完全不校验）
+    final dateStr = (f['date'] ?? '').trim();
+    final shootDate = DateTime.tryParse(dateStr);
+    if (dateStr.isEmpty || shootDate == null) {
+      return _fail('bad_date', '请选择拍摄日期');
+    }
+    final today = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    if (DateTime(shootDate.year, shootDate.month, shootDate.day).isBefore(todayOnly)) {
+      return _fail('bad_date', '不能预约过去的日期');
+    }
+    // 主题必填
+    final theme = (f['theme'] ?? '').trim();
+    if (theme.isEmpty) return _fail('bad_theme', '请填写拍摄主题');
+    // 时段只接受三个枚举值（以前靠数据库 CHECK 挡，会返回 500）
+    final period = (f['period'] ?? 'afternoon').trim();
+    if (!['morning', 'afternoon', 'evening'].contains(period)) {
+      return _fail('bad_period', '时段不合法');
+    }
+    final scene = (f['scene'] ?? 'indoor').trim();
+    if (!['indoor', 'outdoor', 'both'].contains(scene)) {
+      return _fail('bad_scene', '场景不合法');
+    }
+
     final id = 'po${DateTime.now().microsecondsSinceEpoch}';
     final no = orderNo('PH');
     final amount = priceCents;
@@ -171,10 +192,18 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         id, no, storeId, _s(configOf(db, 'photo_service_name') ?? '正片拍摄'),
-        name, phone, qq, f['theme'], f['scene'], f['date'], f['period'],
+        name, phone, qq, theme, scene, dateStr, period,
         f['costume'], hours, amount, 'pending', _now(), _now(),
       ],
     );
+    writeAudit(db,
+        storeId: storeId,
+        operatorId: null,
+        action: 'photo_order.create',
+        entityType: 'photo_order',
+        entityId: id,
+        after: {'orderNo': no, 'amountCents': amount, 'hours': hours, 'source': 'web'},
+        terminal: 'web');
     return _ok({
       'id': id, 'orderNo': no, 'amountCents': amount,
       'hours': hours, 'unitPriceCents': unitCents, 'status': 'pending',
@@ -246,12 +275,12 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       final amount = _i(rows.first['amount_cents']);
       final status = _s(rows.first['status']);
       if (status == 'cancelled') return _fail('cancelled', '订单已取消，不能收款', status: 409);
-      if (alreadyPaid('photo', id) || _s(rows.first['paid_at']).isNotEmpty) {
+      if (Track2Credit(db, storeId: storeId).alreadyPaid('photo', id) ||
+          _s(rows.first['paid_at']).isNotEmpty) {
         return _fail('already_paid', '这单已经收过款了', status: 409);
       }
-      recordPayment('photo', id, amount, channel: channel);
-      db.execute('UPDATE photo_order SET paid_at=?, pay_channel=?, status=?, updated_at=? WHERE id=?',
-          [_now(), channel, status == 'pending' ? 'scheduled' : status, _now(), id]);
+      Track2Credit(db, storeId: storeId).credit(
+        kind: 'photo', orderId: id, amountCents: amount, channel: channel);
       writeAudit(db,
           storeId: storeId,
           operatorId: SessionStore(db).validate(tokenFromCookies(req.headers['cookie'])),
@@ -274,12 +303,12 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           [status == 'pending' ? 'confirmed' : status, _now(), id]);
       return _ok({'id': id, 'amountCents': 0, 'mutual': true});
     }
-    if (alreadyPaid('event', id) || _s(rows.first['paid_at']).isNotEmpty) {
+    if (Track2Credit(db, storeId: storeId).alreadyPaid('event', id) ||
+        _s(rows.first['paid_at']).isNotEmpty) {
       return _fail('already_paid', '这单已经收过款了', status: 409);
     }
-    recordPayment('event', id, amount, channel: channel);
-    db.execute('UPDATE event_order SET paid_at=?, pay_channel=?, status=?, updated_at=? WHERE id=?',
-        [_now(), channel, status == 'pending' ? 'confirmed' : status, _now(), id]);
+    Track2Credit(db, storeId: storeId).credit(
+      kind: 'event', orderId: id, amountCents: amount, channel: channel);
     writeAudit(db,
         storeId: storeId,
         operatorId: SessionStore(db).validate(tokenFromCookies(req.headers['cookie'])),
@@ -354,9 +383,17 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('bad_phone', '手机号格式不正确');
     }
     if (name.isEmpty) return _fail('bad_name', '请填写联系人');
+    // 防滥用：同号/同 IP 频率 + 待处理单上限（以前完全没有限制）
+    final abuse1 = AntiAbuse(db).checkOrder(req: req, phone: phone, table: 'event_order');
+    if (abuse1 != null) return _fail('too_frequent', abuse1, status: 429);
     final slotId = f['slotId'] ?? '';
     final s = db.select('SELECT * FROM show_slot WHERE id=?', [slotId]);
     if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
+    // 展会关闭后不能再下单（以前只查名额，关闭形同虚设）
+    final evOpen = db.select('SELECT open FROM show_event WHERE id=?', [s.first['event_id']]);
+    if (evOpen.isEmpty || _i(evOpen.first['open']) != 1) {
+      return _fail('event_closed', '该展会已结束报名', status: 409);
+    }
     if (_i(s.first['left_count']) <= 0) return _fail('sold_out', '该时段名额已满', status: 409);
 
     final shots = int.tryParse(f['expectedShots'] ?? '') ?? 4;
@@ -380,7 +417,13 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
 
     db.execute('BEGIN IMMEDIATE');
     try {
-      db.execute('UPDATE show_slot SET left_count = left_count - 1 WHERE id=?', [slotId]);
+      // 条件更新：并发下不会把名额扣成负数（以前靠 CHECK 兜底会报 500）
+      db.execute('UPDATE show_slot SET left_count = left_count - 1 WHERE id=? AND left_count > 0',
+          [slotId]);
+      if (db.updatedRows == 0) {
+        db.execute('ROLLBACK');
+        return _fail('sold_out', '该时段名额已满', status: 409);
+      }
       db.execute(
         'INSERT INTO event_order (id, order_no, voucher_code, store_id, event_id, slot_id, '
         'customer_name, phone, cos_name, series, expected_shots, remark, amount_cents, '
