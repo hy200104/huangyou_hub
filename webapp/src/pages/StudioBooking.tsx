@@ -229,7 +229,10 @@ export default function StudioBookingPage() {
 
           {/* 日期 */}
           <div className="card card-pad mb16">
-            <div className="h3 row" style={{ gap: 8 }}><CalendarCheck2 size={16} /> 选择日期</div>
+            <div className="h3 row mb8" style={{ gap: 8 }}>
+              <CalendarCheck2 size={16} /> 选择日期
+              <span className="muted fs12 show-sm">（左右滑动查看 30 天）</span>
+            </div>
             <div className="days">
               {DAYS.map((d) => {
                 const v = ymd(d)

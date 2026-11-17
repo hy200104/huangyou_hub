@@ -8,7 +8,7 @@ const path = require('path')
 const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles.css'), 'utf8')
 const checks = [
   ['顶部导航横向滚动', /\.topnav\{[\s\S]{0,200}overflow-x:auto/],
-  ['表单两列在手机折一列', /\.form-2col\{grid-template-columns:1fr\}/],
+  ['表单两列在手机折一列', /\.form-2col\{grid-template-columns:minmax\(0,1fr\)\}/],
   ['表格转卡片', /\.tbl thead\{display:none\}/],
   ['弹窗贴底全宽', /\.modal\{max-width:none/],
   ['输入框 16px 防 iOS 放大', /font-size:16px/],
@@ -18,11 +18,15 @@ const checks = [
   ['筛选栏竖排', /\.filters\{flex-direction:column/],
   ['后台侧栏抽屉', /\.sidebar\.open\{transform:none\}/],
   ['收款码自适应', /\.qr-img\{width:min\(200px,58vw\)/],
-  ['三栏布局折单列', /\.layout-row-3\{grid-template-columns:1fr\}/],
+  ['三栏布局折单列', /\.layout-row-3\{grid-template-columns:minmax\(0,1fr\)\}/],
+  ['单列网格用 minmax 防溢出', /minmax\(0,1fr\)/],
+  ['没有裸 1fr 单列网格', /grid-template-columns:1fr[;,}]/, true],
+  ['日期条可横向滚动', /\.days\{[\s\S]{0,200}?overflow-x:auto/],
+  ['日期条不撑破容器', /\.days\{[\s\S]{0,240}?max-width:100%/],
 ]
 let bad = 0
-for (const [name, re] of checks) {
-  const ok = re.test(css)
+for (const [name, re, invert] of checks) {
+  const ok = invert ? !re.test(css) : re.test(css)
   if (!ok) bad++
   console.log(`  ${ok ? '✅' : '❌'} ${name}`)
 }

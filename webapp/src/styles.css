@@ -11,7 +11,8 @@
   --serif:"HarmonyOS Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",serif;
 }
 *{box-sizing:border-box}
-html,body,#root{height:100%}
+html,body,#root{height:100%;max-width:100%}
+body{overflow-x:hidden}
 body{
   margin:0;background:var(--bg);color:var(--text);
   font:14px/1.65 var(--sans);
@@ -209,10 +210,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 /* ============ 影棚卡片 ============ */
 .grid-3{display:grid;gap:18px;grid-template-columns:repeat(3,1fr)}
 @media (max-width:1280px){.grid-3{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:768px){.grid-3{grid-template-columns:1fr}}
+@media (max-width:768px){.grid-3{grid-template-columns:minmax(0,1fr)}}
 .grid-4{display:grid;gap:16px;grid-template-columns:repeat(4,1fr)}
 @media (max-width:1280px){.grid-4{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:640px){.grid-4{grid-template-columns:1fr}}
+@media (max-width:640px){.grid-4{grid-template-columns:minmax(0,1fr)}}
 .cover{position:relative;height:180px;border-radius:var(--r-lg) var(--r-lg) 0 0;
   overflow:hidden;display:flex;align-items:flex-end;padding:16px 18px}
 .cover::after{content:"";position:absolute;inset:0;
@@ -224,7 +225,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
 .rating{display:inline-flex;align-items:center;gap:3px;color:var(--gold);font-size:12.5px}
 
 /* ============ 时段选择 ============ */
-.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;min-width:0;max-width:100%}
 .slot{padding:10px 6px;border-radius:10px;border:1px solid var(--line);
   background:#12151b;cursor:pointer;text-align:center;font-size:13px;transition:.16s}
 .slot:hover:not(.disabled):not(.taken){border-color:var(--line-strong)}
@@ -236,7 +237,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   text-decoration:none;margin-top:1px}
 
 /* 日期条 */
-.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+.days{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;
+  min-width:0;max-width:100%;padding-bottom:8px}
 .day{flex:none;width:64px;padding:10px 0;border-radius:12px;border:1px solid var(--line);
   background:#12151b;text-align:center;cursor:pointer;transition:.16s}
 .day:hover{border-color:var(--line-strong)}
@@ -384,13 +386,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
    ============================================================ */
 
 /* 通用两列表单栅格；桌面两列，手机一列 */
-.form-2col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .layout-main-side{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.layout-main-side>*,.layout-row-3>*{min-width:0}
 .layout-row-3{display:grid;grid-template-columns:220px minmax(0,1fr) auto;align-items:stretch}
 
 @media (max-width:900px){
-  .layout-main-side{grid-template-columns:1fr}
-  .layout-row-3{grid-template-columns:1fr}
+  /* 必须写 minmax(0,1fr)：纯 1fr 的 min-width 是 auto，
+     里面横向滚动的日期/时段条会把整页撑出横向溢出 */
+  .layout-main-side{grid-template-columns:minmax(0,1fr)}
+  .layout-row-3{grid-template-columns:minmax(0,1fr)}
 }
 
 @media (max-width:768px){
@@ -422,7 +427,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   .card-head{padding:14px}
 
   /* ---------- 表单：全部单列，点击区放大 ---------- */
-  .form-2col{grid-template-columns:1fr}
+  .form-2col{grid-template-columns:minmax(0,1fr)}
   .input,.select,textarea.input{min-height:44px;font-size:16px} /* 16px 防 iOS 自动放大 */
   .btn{min-height:44px}
   .btn-sm{min-height:38px}
@@ -445,6 +450,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   .tbl .actions .btn{flex:1 1 auto}
 
   /* ---------- 时段：两列，便于拇指点击 ---------- */
+  /* 日期：手机上横向滑动 + 吸附，别把整行挤成一坨 */
+  .days{
+    scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
+    margin:0 -2px;padding:2px 2px 8px;gap:7px;
+  }
+  .days .day{flex:0 0 auto;width:60px;scroll-snap-align:start;padding:9px 0}
+  .days::-webkit-scrollbar{height:3px}
+  .days::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+
   /* 时段：手机上横向滑动，不要摊成一堆把表单挤下去 */
   .slots{
     display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;
@@ -461,7 +475,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
   .slots::-webkit-scrollbar-track{background:transparent}
 
   /* ---------- 卡片网格 ---------- */
-  .grid-3,.grid-4{grid-template-columns:1fr;gap:12px}
+  .grid-3,.grid-4{grid-template-columns:minmax(0,1fr);gap:12px}
   .cover{height:150px}
 
   /* ---------- 收款码图片：手机上别超宽 ---------- */
