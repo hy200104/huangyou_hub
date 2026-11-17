@@ -121,6 +121,7 @@ export interface EventBooking {
   series: string
   expectedShots: number
   remark: string
+  isMutual?: boolean
   amount: number
   payMethod: PayMethod
   status: EventBookingStatus

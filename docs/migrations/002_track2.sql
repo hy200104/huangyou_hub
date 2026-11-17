@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS event_order (
     expected_shots INTEGER NOT NULL DEFAULT 10,
     remark         TEXT,
     amount_cents   INTEGER NOT NULL,
+    is_mutual      INTEGER NOT NULL DEFAULT 0,   -- 1=互勉合作（0 元）
     status         TEXT NOT NULL DEFAULT 'pending'
                    CHECK (status IN ('pending','confirmed','completed','cancelled')),
     admin_remark   TEXT,

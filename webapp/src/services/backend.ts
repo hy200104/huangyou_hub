@@ -435,7 +435,8 @@ export interface BackendPhotoOrder {
 export interface BackendEventOrder {
   id: string; orderNo: string; voucherCode: string; eventName: string
   slotTime: string; customerName: string; phone: string; cosName: string
-  series: string; expectedShots: number; amountCents: number; status: string
+  series: string; expectedShots: number; amountCents: number
+    isMutual?: boolean; status: string
   adminRemark: string; createdAt: string
 }
 
@@ -454,8 +455,11 @@ export const backendTrack2 = {
   createEventOrder: (f: {
     slotId: string; customerName: string; phone: string
     cosName: string; series: string; expectedShots: number; remark: string
-  }) => post<{ id: string; orderNo: string; voucherCode: string; amountCents: number; slotTime: string }>(
-    '/api/v1/track2/event-orders', f),
+    mutual?: string
+  }) => post<{
+    id: string; orderNo: string; voucherCode: string
+    amountCents: number; slotTime: string; isMutual: boolean
+  }>('/api/v1/track2/event-orders', f),
 
   photoOrders: (q: { status?: string; keyword?: string; page?: number; pageSize?: number } = {}) => {
     const p = new URLSearchParams()

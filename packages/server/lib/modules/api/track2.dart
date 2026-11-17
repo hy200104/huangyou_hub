@@ -258,15 +258,18 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
     final shots = int.tryParse(f['expectedShots'] ?? '') ?? 4;
     if (shots <= 0) return _fail('bad_shots', '张数必须大于 0');
 
+    // 互勉合作：不收费，金额固定 0（不限张数单价，展会没定价也能约）
+    final mutual = (f['mutual'] ?? '') == '1' || (f['mutual'] ?? '').toLowerCase() == 'true';
+
     // 单价挂在展会上，金额 = 单价 × 张数
     final evRows = db.select(
       'SELECT price_per_shot_cents, name FROM show_event WHERE id=?', [s.first['event_id']],
     );
     final unitPrice = evRows.isEmpty ? 0 : _i(evRows.first['price_per_shot_cents']);
-    if (unitPrice <= 0) {
+    if (!mutual && unitPrice <= 0) {
       return _fail('no_price', '该展会还没设置每张单价，请联系店家', status: 409);
     }
-    final amount = unitPrice * shots;
+    final amount = mutual ? 0 : unitPrice * shots;
     final id = 'eo${DateTime.now().microsecondsSinceEpoch}';
     final code = voucher();
     final eventOrderNo = orderNo('EV');
@@ -276,12 +279,13 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       db.execute('UPDATE show_slot SET left_count = left_count - 1 WHERE id=?', [slotId]);
       db.execute(
         'INSERT INTO event_order (id, order_no, voucher_code, store_id, event_id, slot_id, '
-        'customer_name, phone, cos_name, series, expected_shots, remark, amount_cents, status, '
-        'created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'customer_name, phone, cos_name, series, expected_shots, remark, amount_cents, '
+        'is_mutual, status, created_at, updated_at) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [
           id, eventOrderNo, code, storeId, s.first['event_id'], slotId,
           name, phone, f['cosName'], f['series'], shots, f['remark'],
-          amount, 'pending', _now(), _now(),
+          amount, mutual ? 1 : 0, 'pending', _now(), _now(),
         ],
       );
       db.execute('COMMIT');
@@ -289,10 +293,11 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       db.execute('ROLLBACK');
       return _fail('create_failed', '$e', status: 500);
     }
-    recordPayment('event', id, amount);
+    if (!mutual) recordPayment('event', id, amount);
     return _ok({
       'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
-      'amountCents': amount, 'status': 'pending',
+      'amountCents': amount, 'status': 'pending', 'isMutual': mutual,
+      'unitPriceCents': unitPrice, 'shots': shots,
       'slotTime': s.first['time_range'],
     });
   });
@@ -335,6 +340,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'series': _s(r['series']),
           'expectedShots': _i(r['expected_shots']),
           'amountCents': _i(r['amount_cents']),
+          'isMutual': _i(r['is_mutual']) == 1,
           'status': r['status'],
           'adminRemark': _s(r['admin_remark']),
           'createdAt': r['created_at'],

@@ -14,6 +14,7 @@ export default function EventPage() {
   const [slotId, setSlotId] = useState('')
   const [form, setForm] = useState({
     cosName: '', series: '', contactName: '', phone: '', expectedShots: '4', remark: '',
+    mutual: false,   // 互勉合作：免费，金额 0 元
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -53,6 +54,7 @@ export default function EventPage() {
           slotId, customerName: form.contactName, phone: form.phone,
           cosName: form.cosName, series: form.series,
           expectedShots: shots, remark: form.remark,
+          mutual: form.mutual ? '1' : '',
         })
         setDone({
           id: r.id, orderNo: '', voucherCode: r.voucherCode,
@@ -60,6 +62,7 @@ export default function EventPage() {
           slotTime: r.slotTime, userId: '', contactName: form.contactName,
           phone: form.phone, cosName: form.cosName, series: form.series,
           expectedShots: shots, remark: form.remark,
+          isMutual: r.isMutual,
           amount: r.amountCents / 100, payMethod: 'online',
           status: 'pending', adminRemark: '',
           createdAt: new Date().toISOString(),
@@ -96,7 +99,13 @@ export default function EventPage() {
             <div className="kv"><span className="k">CN</span><span className="v">{done.cosName}</span></div>
             <div className="kv"><span className="k">角色</span><span className="v">{done.series || '—'}</span></div>
             <div className="kv"><span className="k">张数</span><span className="v">{done.expectedShots} 张</span></div>
-            <div className="kv"><span className="k">金额</span><span className="v gold">¥{done.amount.toFixed(2)}</span></div>
+            <div className="kv">
+              <span className="k">金额</span>
+              <span className="v gold">
+                ¥{done.amount.toFixed(2)}
+                {done.isMutual && <span className="tag tag-gold" style={{ marginLeft: 8 }}>互勉 · 免费</span>}
+              </span>
+            </div>
             <div className="kv"><span className="k">状态</span><span className="v"><Tag tone="gold">待确认</Tag></span></div>
           </div>
           <div className="row mt24" style={{ justifyContent: 'center' }}>
@@ -164,6 +173,31 @@ export default function EventPage() {
                 onChange={(v) => setForm({ ...form, remark: v })}
                 placeholder="喜欢的构图、动作、想避开的角度等" />
             </Field>
+
+            {/* 互勉合作：打开后费用为 0 */}
+            <div className="card card-pad" style={{
+              padding: '14px 16px',
+              borderColor: form.mutual ? 'rgba(224,176,96,.55)' : 'var(--line)',
+              background: form.mutual ? 'rgba(224,176,96,.07)' : 'transparent',
+            }}>
+              <label className="row-between" style={{ cursor: 'pointer', gap: 12 }}>
+                <div className="row" style={{ gap: 10 }}>
+                  <input
+                    type="checkbox"
+                    checked={form.mutual}
+                    onChange={e => setForm({ ...form, mutual: e.target.checked })}
+                    style={{ width: 18, height: 18, accentColor: 'var(--gold)' }}
+                  />
+                  <div>
+                    <div style={{ fontWeight: 600 }}>互勉合作（免费）</div>
+                    <div className="muted fs12">
+                      摄影师与 Coser 互相出片，不收取费用，费用按 ¥0 结算
+                    </div>
+                  </div>
+                </div>
+                {form.mutual && <span className="tag tag-gold">已选互勉</span>}
+              </label>
+            </div>
           </div>
 
           <div style={{ position: 'sticky', top: 86 }}>
@@ -174,19 +208,36 @@ export default function EventPage() {
               <div className="muted fs12 mt8"><CalendarClock size={12} style={{ verticalAlign: -2 }} /> {active.date}</div>
               <div className="kv mt16"><span className="k">已选时段</span><span className="v">{slot?.time ?? '未选择'}</span></div>
               <div className="kv"><span className="k">剩余名额</span><span className="v">{slot ? `${slot.left} 个` : '—'}</span></div>
-              <div className="kv">
-                <span className="k">单价 × 张数</span>
-                <span className="v">¥{active?.pricePerShot ?? 0} × {form.expectedShots || 0}</span>
-              </div>
-              <div className="kv">
-                <span className="k">费用</span>
-                <span className="v gold" style={{ fontSize: 18 }}>
-                  ¥{((active?.pricePerShot ?? 0) * (Number(form.expectedShots) || 0)).toFixed(0)}
-                </span>
-              </div>
-              <div className="note mt12">支付方式：在线支付（mock）</div>
+              {form.mutual ? (
+                <>
+                  <div className="kv"><span className="k">合作方式</span><span className="v">互勉（免费）</span></div>
+                  <div className="kv">
+                    <span className="k">费用</span>
+                    <span className="v gold" style={{ fontSize: 18 }}>¥0</span>
+                  </div>
+                  <div className="note mt12" style={{ borderColor: 'rgba(224,176,96,.45)' }}>
+                    互勉订单无需付款，到场出示凭证即可
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="kv">
+                    <span className="k">单价 × 张数</span>
+                    <span className="v">¥{active?.pricePerShot ?? 0} × {form.expectedShots || 0}</span>
+                  </div>
+                  <div className="kv">
+                    <span className="k">费用</span>
+                    <span className="v gold" style={{ fontSize: 18 }}>
+                      ¥{((active?.pricePerShot ?? 0) * (Number(form.expectedShots) || 0)).toFixed(0)}
+                    </span>
+                  </div>
+                  <div className="note mt12">支付方式：在线支付（mock）</div>
+                </>
+              )}
               <Button block className="mt12" loading={submitting} disabled={!slot || slot.left <= 0} onClick={submit}>
-                {slot && slot.left > 0 ? '确认预约并支付' : '请选择有剩余名额的时段'}
+                {!slot || slot.left <= 0
+                  ? '请选择有剩余名额的时段'
+                  : form.mutual ? '确认互勉预约（免费）' : '确认预约并支付'}
               </Button>
             </div>
           </div>

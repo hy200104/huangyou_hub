@@ -95,6 +95,7 @@ export default function PhotoEventAdmin() {
             eventId: '', eventName: o.eventName, slotId: '', slotTime: o.slotTime,
             userId: '', contactName: o.customerName, phone: o.phone,
             cosName: o.cosName, series: o.series, expectedShots: o.expectedShots,
+            isMutual: o.isMutual,
             remark: '', amount: o.amountCents / 100, payMethod: 'online',
             status: o.status as EventBooking['status'],
             adminRemark: o.adminRemark, createdAt: o.createdAt,
@@ -178,7 +179,11 @@ export default function PhotoEventAdmin() {
     { key: 'cust', title: 'QQ / CN', render: (r) => <div>{r.contactName}<div className="muted fs12">CN {r.cosName}</div></div> },
     { key: 'show', title: '展会', render: (r) => r.eventName },
     { key: 'slot', title: '拍摄时段', render: (r) => `${r.slotTime}（${r.expectedShots} 张）` },
-    { key: 'amount', title: '金额', align: 'right', render: (r) => <b className="gold">¥{r.amount}</b> },
+    {
+      key: 'amount', title: '金额', align: 'right', render: (r) => r.isMutual
+        ? <span><b className="gold">¥0</b><span className="tag tag-gold" style={{ marginLeft: 6 }}>互勉</span></span>
+        : <b className="gold">¥{r.amount}</b>,
+    },
     { key: 'status', title: '状态', render: (r) => <StatusTag status={r.status} /> },
     { key: 'time', title: '创建', render: (r) => r.createdAt.slice(5, 16).replace('T', ' ') },
     {
