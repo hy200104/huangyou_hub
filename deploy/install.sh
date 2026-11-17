@@ -10,7 +10,7 @@ set -euo pipefail
 
 APP_SRC="${1:?用法: sudo bash deploy/install.sh <studio-app 目录>}"
 DOMAIN="${DOMAIN:-}"
-DART_VERSION="stable"
+DART_VERSION="${DART_VERSION:-3.14.0}"
 INSTALL_DIR=/opt/studio
 DATA_DIR=/var/lib/studio
 
@@ -69,8 +69,16 @@ case "$ARCH" in
   *) echo "不支持的架构: $ARCH"; exit 1 ;;
 esac
 if [[ ! -x /opt/dart-sdk/bin/dart ]]; then
-  curl -fsSL -o /tmp/dart.zip \
-    "https://storage.googleapis.com/dart-archive/channels/${DART_VERSION}/release/latest/sdk/dartsdk-linux-${DART_ARCH}-release.zip"
+  # 国内机器直连 googleapis 只有几百 KB/s，先走腾讯 flutter 镜像（约 20 MB/s），失败再回落官方源
+  SDK_PATH="dart-archive/channels/${DART_VERSION}/release/latest/sdk/dartsdk-linux-${DART_ARCH}-release.zip"
+  OK=0
+  for BASE in "${DART_MIRROR:-https://storage.flutter-io.cn}" "https://storage.googleapis.com"; do
+    echo "   下载 $BASE/$SDK_PATH"
+    if curl -fsSL --retry 2 --connect-timeout 15 -o /tmp/dart.zip "$BASE/$SDK_PATH"; then
+      OK=1; break
+    fi
+  done
+  [[ "$OK" == "1" ]] || { echo "❌ Dart SDK 下载失败"; exit 1; }
   unzip -q -o /tmp/dart.zip -d /opt
   rm -f /tmp/dart.zip
 fi
