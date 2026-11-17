@@ -26,3 +26,6 @@ webapp/public/fonts/
 
 # 从服务器拉下来的数据库备份（含真实客户数据，绝不进仓库）
 backups-local/
+
+# 生成 PDF 用的 Python 依赖
+.pylib-pdf/
