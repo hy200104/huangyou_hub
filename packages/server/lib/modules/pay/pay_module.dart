@@ -39,6 +39,11 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         headers: {'content-type': 'application/json; charset=utf-8'},
       );
 
+  /// 在线支付总开关（默认关闭）。
+  /// 关着的时候：顾客端拿不到二维码、下单接口直接拒绝，
+  /// 流程回到「提交预约 → 店家确认收款」。
+  bool payEnabled() => cfg('pay_enabled') == '1';
+
   MockChannel mockCh() => MockChannel(
         enabled: cfg('pay_mock_enabled') == '1',
         baseUrl: cfg('public_base_url').isEmpty ? 'https://huangyou.win' : cfg('public_base_url'),
@@ -123,11 +128,15 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
 
   // ---------------- 可用通道 ----------------
   router.get('/api/v1/pay/channels', (Request req) {
-    return ok([
-      {'code': 'wechat', 'name': '微信支付', 'ready': wechatCh().ready},
-      {'code': 'alipay', 'name': '支付宝', 'ready': alipayCh().ready},
-      {'code': 'mock', 'name': '模拟支付（联调）', 'ready': mockCh().ready},
-    ]);
+    final on = payEnabled();
+    return ok({
+      'enabled': on,
+      'channels': [
+        {'code': 'wechat', 'name': '微信支付', 'ready': on && wechatCh().ready},
+        {'code': 'alipay', 'name': '支付宝', 'ready': on && alipayCh().ready},
+        {'code': 'mock', 'name': '模拟支付（联调）', 'ready': on && mockCh().ready},
+      ],
+    });
   });
 
   // ---------------- 下单出二维码 ----------------
@@ -137,6 +146,9 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     final orderId = (f['orderId'] ?? '').trim();
     final channelCode = (f['channel'] ?? 'wechat').trim();
 
+    if (!payEnabled()) {
+      return fail('pay_disabled', '在线支付未开启，下单请走后台确认收款', status: 409);
+    }
     if (!['event', 'photo'].contains(kind)) return fail('bad_kind', '订单类型不合法');
     final info = orderInfo(kind, orderId);
     if (info == null) return fail('not_found', '订单不存在，或这单不需要付款', status: 404);
@@ -267,7 +279,9 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
 
   // ---------------- 模拟支付：手机扫码打开就"付款成功" ----------------
   router.get('/api/v1/pay/mock/<outTradeNo>', (Request req, String outTradeNo) async {
-    if (cfg('pay_mock_enabled') != '1') return fail('mock_disabled', '模拟支付未开启', status: 404);
+    if (!payEnabled() || cfg('pay_mock_enabled') != '1') {
+      return fail('mock_disabled', '模拟支付未开启', status: 404);
+    }
     final row = db.select('SELECT * FROM pay_intent WHERE out_trade_no=?', [outTradeNo]);
     if (row.isEmpty) return fail('not_found', '支付单不存在', status: 404);
     if (row.first['status'] == 'pending') {
@@ -465,6 +479,7 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
   router.get('/api/v1/admin/pay-config', (Request req) {
     if (staffOf(req) == null) return fail('unauthorized', '未登录', status: 401);
     return ok({
+      'enabled': payEnabled(),
       'mockEnabled': cfg('pay_mock_enabled') == '1',
       'publicBaseUrl': cfg('public_base_url'),
       'wechat': {
@@ -509,6 +524,9 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
       if (!f.containsKey(e.key)) continue;
       put(e.value, (f[e.key] ?? '').trim());
     }
+    if (f.containsKey('payEnabled')) {
+      put('pay_enabled', (f['payEnabled'] == '1' || f['payEnabled'] == 'true') ? '1' : '0');
+    }
     if (f.containsKey('mockEnabled')) {
       put('pay_mock_enabled', (f['mockEnabled'] == '1' || f['mockEnabled'] == 'true') ? '1' : '0');
     }
@@ -520,7 +538,12 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         entityType: 'app_config',
         entityId: 'pay',
         after: {'keys': f.keys.toList()});
-    return ok({'wechatReady': wechatCh().ready, 'alipayReady': alipayCh().ready, 'mockEnabled': cfg('pay_mock_enabled') == '1'});
+    return ok({
+      'enabled': payEnabled(),
+      'wechatReady': wechatCh().ready,
+      'alipayReady': alipayCh().ready,
+      'mockEnabled': cfg('pay_mock_enabled') == '1',
+    });
   });
 
   // ---------------- 后台：支付流水 ----------------

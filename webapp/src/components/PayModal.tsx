@@ -29,8 +29,10 @@ export default function PayModal({
 
   useEffect(() => {
     if (!open) return
-    backendPay.channels().then((cs) => {
-      const usable = cs.filter((c) => c.ready)
+    backendPay.channels().then((r) => {
+      // 总开关关闭时一个通道都不会就绪，弹窗自然走不到出码
+      if (!r.enabled) { setChannels([]); setError('在线支付未开启'); return }
+      const usable = r.channels.filter((c) => c.ready)
       setChannels(usable)
       if (usable.length > 0 && !usable.some((c) => c.code === channel)) setChannel(usable[0].code)
     }).catch(() => setChannels([]))

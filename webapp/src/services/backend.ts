@@ -815,7 +815,10 @@ export const backendBackup = {
 
 /** 支付 */
 export const backendPay = {
-  channels: () => call<{ code: string; name: string; ready: boolean }[]>('/api/v1/pay/channels'),
+  channels: () => call<{
+    enabled: boolean
+    channels: { code: string; name: string; ready: boolean }[]
+  }>('/api/v1/pay/channels'),
 
   createIntent: (f: { orderKind: 'event' | 'photo'; orderId: string; channel: string }) =>
     post<{
@@ -828,12 +831,14 @@ export const backendPay = {
       `/api/v1/pay/intent/${outTradeNo}`),
 
   config: () => call<{
-    mockEnabled: boolean; publicBaseUrl: string
+    enabled: boolean; mockEnabled: boolean; publicBaseUrl: string
     wechat: { mchId: string; appId: string; serialNo: string; apiV3KeySet: boolean; privateKeySet: boolean; ready: boolean }
     alipay: { appId: string; privateKeySet: boolean; publicKeySet: boolean; ready: boolean }
   }>('/api/v1/admin/pay-config'),
 
-  saveConfig: (f: Record<string, string>) => post<{ wechatReady: boolean; alipayReady: boolean; mockEnabled: boolean }>(
+  saveConfig: (f: Record<string, string>) => post<{
+    enabled: boolean; wechatReady: boolean; alipayReady: boolean; mockEnabled: boolean
+  }>(
     '/api/v1/admin/pay-config', f),
 
   refund: (outTradeNo: string, reason = '', amountCents?: number) =>

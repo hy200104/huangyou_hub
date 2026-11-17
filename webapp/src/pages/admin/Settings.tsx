@@ -210,16 +210,31 @@ export default function Settings() {
             <CreditCard size={16} /> 支付配置（微信 / 支付宝）
           </div>
           <div className="row" style={{ gap: 6 }}>
+            <Tag tone={pay?.enabled ? 'ok' : 'danger'}>{pay?.enabled ? '在线支付已开启' : '在线支付已关闭'}</Tag>
             <Tag tone={pay?.wechat.ready ? 'ok' : 'danger'}>微信{pay?.wechat.ready ? '已就绪' : '未配置'}</Tag>
             <Tag tone={pay?.alipay.ready ? 'ok' : 'danger'}>支付宝{pay?.alipay.ready ? '已就绪' : '未配置'}</Tag>
             <Tag tone={pay?.mockEnabled ? 'info' : 'danger'}>模拟{pay?.mockEnabled ? '已开' : '关闭'}</Tag>
           </div>
         </div>
 
-        <p className="sub mb12">
-          填好后顾客下单就能扫码付款，回调自动记账，不需要人工点「确认收款」。
-          联调阶段可以先打开「模拟支付」把流程跑通。
-        </p>
+        <div className="note mb12" style={{ borderColor: pay?.enabled ? 'rgba(63,207,142,.4)' : 'rgba(224,176,96,.45)' }}>
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <b>{pay?.enabled ? '当前：在线扫码支付' : '当前：线下收款（手动确认）'}</b>
+              <div className="muted fs12 mt8">
+                {pay?.enabled
+                  ? '顾客下单会出二维码，付款后系统自动记账。'
+                  : '顾客提交预约后等店家确认，收到钱在订单列表点「确认收款」。功能代码都在，随时可以打开。'}
+              </div>
+            </div>
+            <label className="row fs13" style={{ gap: 8, cursor: 'pointer', flex: 'none' }}>
+              <input type="checkbox" checked={!!pay?.enabled}
+                style={{ width: 18, height: 18, accentColor: 'var(--gold)' }}
+                onChange={(e) => setPayForm({ ...payForm, payEnabled: e.target.checked ? '1' : '0' })} />
+              启用在线支付
+            </label>
+          </div>
+        </div>
 
         <Field label="公开访问地址" hint="拼回调地址用，必须外网能访问且是 HTTPS">
           <Input value={payForm.publicBaseUrl ?? ''} onChange={(v) => setPayForm({ ...payForm, publicBaseUrl: v })}
@@ -269,7 +284,9 @@ export default function Settings() {
             setPaySaving(true)
             try {
               const r = await backendPay.saveConfig(payForm)
-              toast.push(`已保存 · 微信${r.wechatReady ? '就绪' : '未就绪'} · 支付宝${r.alipayReady ? '就绪' : '未就绪'}`)
+              toast.push(r.enabled
+                ? `已保存 · 在线支付已开启（微信${r.wechatReady ? '就绪' : '未就绪'}）`
+                : '已保存 · 在线支付仍关闭')
               setPayForm({ ...payForm, wechatApiV3Key: '', wechatPrivateKey: '', alipayPrivateKey: '', alipayPublicKey: '' })
               loadPay()
             } catch (e) { toast.push((e as Error).message, 'err') } finally { setPaySaving(false) }
@@ -278,7 +295,8 @@ export default function Settings() {
 
         <div className="note mt12">
           密钥只存在你自己的服务器数据库里，不会上传到任何第三方。
-          微信商户号需要营业执照 + 域名 ICP 备案，详见 <code>docs/PAYMENT.md</code>。
+          微信商户号需要营业执照 + 域名 ICP 备案，开通步骤见 <code>docs/PAYMENT.md</code>。
+          关闭状态下不影响现有下单流程，只是顾客端不会出现扫码支付。
         </div>
 
         {/* 对账 */}

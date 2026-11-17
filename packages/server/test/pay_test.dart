@@ -53,13 +53,24 @@ void main() {
 
   setUp(() async {
     db = openStudioDb(docsDir: '../../docs');
+    // 默认把总开关打开，测「关」的用例自己再关掉
+    cfg('pay_enabled', '1');
     app = buildApp(db: db, clock: () => DateTime(2025, 3, 1, 10));
     final l = await post('/login', {'password': 'shop2025', 'password2': 'shop2025'}, false);
     cookie = l.headers['set-cookie']!.split(';').first;
   });
   tearDown(() => db.dispose());
 
-  test('通道未配置时不能下单（避免前端拿到空二维码）', () async {
+  test('总开关关闭时，任何下单都被拒（默认状态）', () async {
+    db.execute("UPDATE app_config SET value='0' WHERE key='pay_enabled'");
+    final id = seedEventOrder();
+    final r = await post('/api/v1/pay/intent',
+        {'orderKind': 'event', 'orderId': id, 'channel': 'wechat'}, false);
+    expect(r.statusCode, 409);
+    expect(body(await r.readAsString())['error']['code'], 'pay_disabled');
+  });
+
+  test('总开关打开、但渠道没配置 → 拒绝而不是给空二维码', () async {
     final id = seedEventOrder();
     final r = await post('/api/v1/pay/intent',
         {'orderKind': 'event', 'orderId': id, 'channel': 'wechat'}, false);
@@ -68,6 +79,7 @@ void main() {
   });
 
   test('模拟通道：下单出码 → 扫码即入账', () async {
+    cfg('pay_enabled', '1');
     cfg('pay_mock_enabled', '1');
     cfg('public_base_url', 'https://huangyou.win');
     final id = seedEventOrder();
@@ -97,6 +109,7 @@ void main() {
   });
 
   test('重复回调不会重复入账（幂等）', () async {
+    cfg('pay_enabled', '1');
     cfg('pay_mock_enabled', '1');
     final id = seedEventOrder();
     final r = await post('/api/v1/pay/intent',
@@ -112,6 +125,7 @@ void main() {
   });
 
   test('互勉 0 元订单不需要付款', () async {
+    cfg('pay_enabled', '1');
     cfg('pay_mock_enabled', '1');
     final id = seedEventOrder();
     db.execute("UPDATE event_order SET amount_cents=0, is_mutual=1 WHERE id=?", [id]);
@@ -121,13 +135,16 @@ void main() {
   });
 
   test('后台能看到通道配置状态', () async {
+    cfg('pay_enabled', '1');
     cfg('pay_mock_enabled', '1');
     final d = body(await (await get('/api/v1/admin/pay-config')).readAsString())['data'];
     expect(d['mockEnabled'], true);
     expect(d['wechat']['ready'], false);
     expect(d['alipay']['ready'], false);
-    final chs = body(await (await get('/api/v1/pay/channels', auth: false)).readAsString())['data'] as List;
-    expect(chs.firstWhere((x) => x['code'] == 'mock')['ready'], true);
+    final chs = body(await (await get('/api/v1/pay/channels', auth: false)).readAsString())['data'];
+    expect(chs['enabled'], true);
+    final list = chs['channels'] as List;
+    expect(list.firstWhere((x) => x['code'] == 'mock')['ready'], true);
   });
 
   test('支付配置写密钥后通道就绪', () async {
