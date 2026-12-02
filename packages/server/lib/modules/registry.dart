@@ -3,7 +3,6 @@ import 'package:shelf_router/shelf_router.dart';
 import '../core/app_context.dart';
 import 'api/api_module.dart';
 import 'api/member_auth.dart';
-import 'api/backup.dart';
 import 'pay/pay_module.dart';
 import 'api/member_admin.dart';
 import 'api/member_config.dart';
@@ -83,7 +82,6 @@ final List<ModuleDef> appModules = [
       mountMemberConfigApi(router, ctx);
       mountMemberRechargeApi(router, ctx);
       mountMemberAdminApi(router, ctx);
-      mountBackupApi(router, ctx);
       mountPayModule(router, ctx);
       mountPromotionApi(router, ctx);
       mountAdminOpsApi(router, ctx);

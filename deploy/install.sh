@@ -103,18 +103,16 @@ mv -f "$INSTALL_DIR/studio-server.new" "$INSTALL_DIR/studio-server"
 echo "== 5/8 放置资源 =="
 mkdir -p "$INSTALL_DIR/docs/migrations"
 cp "$APP_SRC/docs/schema.sql" "$APP_SRC/docs/seed.sql" "$INSTALL_DIR/docs/"
-# 定时任务：每日备份（含图片）+ 每 5 分钟健康自检
-install -m 755 "$APP_SRC/deploy/backup.sh" /usr/local/bin/studio-backup
+# 定时任务：每 5 分钟健康自检（不做备份）
 install -m 755 "$APP_SRC/deploy/healthcheck.sh" /usr/local/bin/studio-healthcheck
 install -m 755 "$APP_SRC/deploy/reset-admin-password.sh" /usr/local/bin/studio-reset-password
 touch /var/log/studio-health.log
 # crontab -l 在没有任何任务时返回非零，配合 set -e 会中断安装，必须吞掉
-# 备份改为按需手动执行（./deploy/pull-backup.sh），不再定时跑
-{ crontab -l 2>/dev/null | grep -v 'studio-backup\|studio-healthcheck' || true; } > /tmp/studio-cron.txt
+{ crontab -l 2>/dev/null | grep -v 'studio-healthcheck' || true; } > /tmp/studio-cron.txt
 echo '*/5 * * * * /usr/local/bin/studio-healthcheck' >> /tmp/studio-cron.txt
 crontab /tmp/studio-cron.txt
 rm -f /tmp/studio-cron.txt
-echo "   cron: 备份 03:30 / 自检每 5 分钟"
+echo "   cron: 自检每 5 分钟（不做备份）"
 
 # 图片上传目录（影棚封面等）
 mkdir -p "$INSTALL_DIR/uploads"
@@ -146,8 +144,9 @@ systemctl restart studio
 sleep 2
 systemctl is-active studio
 
-echo "== 7/8 备份定时任务 =="
-install -m 755 "$APP_SRC/deploy/heartbeat.sh" /opt/studio/heartbeat.sh
+echo "== 7/8 清理旧版本残留 =="
+# 心跳脚本已废弃（cron 里从未启用过），旧机器上升级时顺手删掉
+rm -f /opt/studio/heartbeat.sh
 
 if [[ -n "$DOMAIN" ]]; then
   echo "== 8/8 配置 Caddy HTTPS ($DOMAIN) =="

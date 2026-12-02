@@ -53,8 +53,6 @@ const _explicitlyLogged = {
   'member.freeze',
   'member.unfreeze',
   'member.self_recharge',
-  'backup.create',
-  'backup.update',
 };
 
 bool _looksLikeId(String s) =>
@@ -105,7 +103,7 @@ bool _looksLikeId(String s) =>
   // 路径里没有动词段时补一个：设置类接口 POST 也是「改」，集合类才是「建」
   if (list.length == 1) {
     const settingsEntities = {
-      'config', 'setting', 'backup', 'notice', 'qrcode',
+      'config', 'setting', 'notice', 'qrcode',
     };
     final isSettings = settingsEntities.contains(entity);
     list.add(switch (method) {

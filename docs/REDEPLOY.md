@@ -91,21 +91,9 @@ curl -s https://huangyou.win/api/v1/health          # 应返回 ok
 | 上传的收款码图片 | **已丢失**，需重新上传 |
 | 数据库备份 | 在旧机器 `/var/lib/studio/backups`，随机器一起没了 |
 
-## 备份策略（手动）
+## 备份
 
-**不做自动备份**，改为需要时手动拉：
-
-```bash
-# 1. 在服务器上生成一份备份
-ssh root@171.80.8.181 /usr/local/bin/studio-backup
-
-# 2. 拉到你电脑（backups-local/，已在 .gitignore 里，不会进仓库）
-./deploy/pull-backup.sh root@171.80.8.181
-```
-
-`pull-backup.sh` 会自动找到服务器上最新那份并下载，本地只保留最近 30 份。
-
-**建议节奏**：每次做完重要操作（批量开卡、活动前、改价前）拉一次。
+备份功能已移除。要留档请直接 sudo cp /var/lib/studio/studio.db 拷走。
 
 ## 磁盘
 

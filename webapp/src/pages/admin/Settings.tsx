@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Camera, CreditCard, DatabaseBackup, MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
-import { backendBackup, backendConfig, backendPay, backendStaff, backendUploads } from '../../services/backend'
+import { Camera, CreditCard, MapPin, Plus, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { backendConfig, backendPay, backendStaff, backendUploads } from '../../services/backend'
 import { Button, Empty, Field, Input, Tag } from '../../components/ui'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
@@ -28,9 +28,6 @@ export default function Settings() {
   const [shopPhone, setShopPhone] = useState('')
   const [uploadingQr, setUploadingQr] = useState('')
   // 数据库备份
-  const [bk, setBk] = useState<Awaited<ReturnType<typeof backendBackup.status>> | null>(null)
-  const [bkBusy, setBkBusy] = useState(false)
-  const [bkResult, setBkResult] = useState<Awaited<ReturnType<typeof backendBackup.create>> | null>(null)
   // 支付配置
   const [pay, setPay] = useState<Awaited<ReturnType<typeof backendPay.config>> | null>(null)
   const [payForm, setPayForm] = useState<Record<string, string>>({})
@@ -51,11 +48,6 @@ export default function Settings() {
     backendStaff.all().then(setStaff).catch(() => setStaff(null))
   }, [])
   useEffect(() => { loadStaff() }, [loadStaff])
-
-  const loadBackup = useCallback(() => {
-    backendBackup.status().then(setBk).catch(() => setBk(null))
-  }, [])
-  useEffect(() => { loadBackup() }, [loadBackup])
 
   const loadPay = useCallback(() => {
     backendPay.config().then((c) => {
@@ -406,107 +398,6 @@ export default function Settings() {
             <div className="muted fs12 mt8">上次对账：{rec.checkedAt}</div>
           </div>
         )}
-      </div>
-
-      {/* ---------- 数据库备份 ---------- */}
-      <div className="card card-pad">
-        <div className="row-between mb12" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div className="h3 row" style={{ gap: 8, margin: 0 }}>
-            <DatabaseBackup size={16} /> 数据备份
-          </div>
-          <Button
-            size="sm"
-            disabled={bkBusy}
-            onClick={async () => {
-              setBkBusy(true)
-              setBkResult(null)
-              try {
-                const r = await backendBackup.create()
-                setBkResult(r)
-                loadBackup()
-                toast.push(r.validation.matchLive ? '备份完成，数据校验通过' : '备份完成，但行数有差异，请查看详情')
-              } catch (e) {
-                toast.push((e as Error).message, 'err')
-              } finally {
-                setBkBusy(false)
-              }
-            }}
-          >
-            {bkBusy ? '备份中…' : '立即备份'}
-          </Button>
-        </div>
-
-        <div className="grid-4 mb12">
-          {[
-            { k: '上次备份', v: bk?.lastBackupAt ? bk.lastBackupAt.slice(5, 16) : '从未备份', c: bk?.lastBackupAt ? '#3FCF8E' : '#FF6B5B' },
-            { k: '备份份数', v: `${bk?.count ?? 0} 份`, c: '#5B9BFF' },
-            { k: '占用空间', v: `${(((bk?.totalBytes ?? 0)) / 1024).toFixed(0)} KB`, c: '#E0B060' },
-            { k: '当前数据库', v: `${(((bk?.dbSizeBytes ?? 0)) / 1024).toFixed(0)} KB`, c: '#8B90A0' },
-          ].map((x) => (
-            <div className="stat" key={x.k}>
-              <div className="k">{x.k}</div>
-              <div className="v" style={{ color: x.c, fontSize: 18 }}>{x.v}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* 上次校验结果 */}
-        {bk?.lastCheck && bk.lastCheck.at && (
-          <div className="note" style={{ borderColor: bk.lastCheck.integrityOk && bk.lastCheck.matchLive ? 'rgba(63,207,142,.4)' : 'rgba(255,107,91,.45)' }}>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <b>{bk.lastCheck.file}</b>
-              <span className="muted fs12">{bk.lastCheck.at}</span>
-              <Tag>{bk.lastCheck.integrityOk ? '完整性 OK' : '完整性异常'}</Tag>
-              <Tag>{bk.lastCheck.matchLive ? '行数一致' : '行数有差异'}</Tag>
-              <span className="muted fs12">{bk.lastCheck.tables} 张表</span>
-            </div>
-          </div>
-        )}
-
-        {/* 刚做完的备份详情 */}
-        {bkResult && (
-          <div className="note mt12" style={{ borderColor: 'rgba(63,207,142,.45)' }}>
-            <div className="h3 mb8" style={{ fontSize: 14 }}>备份完成 · {bkResult.validation.integrityOk ? '数据校验通过' : '校验异常'}</div>
-            <div className="kv"><span className="k">文件</span><span className="v">{bkResult.file}</span></div>
-            <div className="kv"><span className="k">大小</span><span className="v">{(bkResult.sizeBytes / 1024).toFixed(0)} KB（原库 {(bkResult.dbSizeBytes / 1024).toFixed(0)} KB）</span></div>
-            <div className="kv"><span className="k">耗时</span><span className="v">{bkResult.durationMs} ms</span></div>
-            <div className="kv"><span className="k">完整性检查</span><span className="v">{bkResult.validation.integrity}</span></div>
-            <div className="kv"><span className="k">表数</span><span className="v">{bkResult.validation.tables}</span></div>
-            <div className="kv">
-              <span className="k">数据行数</span>
-              <span className="v">
-                {Object.entries(bkResult.validation.rows)
-                  .filter(([, n]) => n > 0)
-                  .map(([t, n]) => `${t} ${n}`)
-                  .join(' · ') || '全部为空'}
-              </span>
-            </div>
-            {!bkResult.validation.matchLive && (
-              <div className="err-msg mt8">
-                有表行数和线上不一致：{Object.entries(bkResult.validation.mismatch).map(([t, m]) => `${t}(线上${m.live}/备份${m.backup})`).join('，')}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 最近备份列表 */}
-        {bk && bk.recent.length > 0 && (
-          <div className="mt12">
-            <div className="muted fs12 mb8">最近备份</div>
-            {bk.recent.map((r) => (
-              <div key={r.file} className="row-between fs13" style={{ padding: '6px 0', borderTop: '1px solid var(--line)' }}>
-                <span>{r.file}</span>
-                <span className="muted fs12">{(r.sizeBytes / 1024).toFixed(0)} KB · {r.at}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="muted fs12 mt12">
-          备份存在服务器 <code>{bk?.dir ?? '/var/lib/studio/backups'}</code>（数据盘），只保留最近 30 份。
-          每次备份都会做三件事：一致性快照、SQLite 完整性检查、和线上逐表比对行数。
-          要下载到本地：<code>./deploy/pull-backup.sh root@服务器</code>
-        </div>
       </div>
 
       {/* ---------- 收款码 ---------- */}

@@ -24,7 +24,7 @@
 | 数据库 | /var/lib/studio/studio.db |
 | 程序 | /opt/studio/studio-server（AOT 单文件，10.5 MB） |
 | Dart SDK | /opt/dart-sdk（3.14.0） |
-| 定时任务 | 仅 */5 * * * * studio-healthcheck；**备份是手动的** |
+| 定时任务 | 仅 */5 * * * * studio-healthcheck（不做备份） |
 
 ## 访问地址（永久固定）
 
