@@ -69,14 +69,16 @@ case "$ARCH" in
   *) echo "不支持的架构: $ARCH"; exit 1 ;;
 esac
 if [[ ! -x /opt/dart-sdk/bin/dart ]]; then
-  # 国内机器直连 googleapis 只有几百 KB/s，先走腾讯 flutter 镜像（约 20 MB/s），失败再回落官方源
-  SDK_PATH="dart-archive/channels/${DART_VERSION}/release/latest/sdk/dartsdk-linux-${DART_ARCH}-release.zip"
-  OK=0
+  # 国内机器直连 googleapis 只有几百 KB/s，先走腾讯 flutter 镜像（约 20 MB/s），失败再回落官方源。
+  # 归档路径有两种合法写法，按顺序试：指定版本在 stable 通道下，或直接取 latest。
   for BASE in "${DART_MIRROR:-https://storage.flutter-io.cn}" "https://storage.googleapis.com"; do
-    echo "   下载 $BASE/$SDK_PATH"
-    if curl -fsSL --retry 2 --connect-timeout 15 -o /tmp/dart.zip "$BASE/$SDK_PATH"; then
-      OK=1; break
-    fi
+    OK=0
+    for SDK_PATH in       "dart-archive/channels/stable/release/${DART_VERSION}/sdk/dartsdk-linux-${DART_ARCH}-release.zip"       "dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-${DART_ARCH}-release.zip"; do
+      echo "   下载 $BASE/$SDK_PATH"
+      if curl -fsSL --retry 2 --connect-timeout 15 -o /tmp/dart.zip "$BASE/$SDK_PATH"; then
+        OK=1; break 2
+      fi
+    done
   done
   [[ "$OK" == "1" ]] || { echo "❌ Dart SDK 下载失败"; exit 1; }
   unzip -q -o /tmp/dart.zip -d /opt

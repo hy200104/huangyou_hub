@@ -6,66 +6,49 @@
 
 | 项 | 值 |
 |---|---|
-| IP | 171.80.8.181 |
-| 服务商 | 黄油云主机（湖北电信） |
-| 系统 | Ubuntu 24.04.2 LTS · x86_64 |
-| 规格 | 1 核 / 1944 MB 内存 / 2GB swap |
-| 时区 | **Asia/Shanghai (CST +0800)** |
-| 部署时间 | 2026-11-14 |
+| IP | 119.28.143.219 |
+| 服务商 | 腾讯云 · 香港（hkg 节点） |
+| 系统 | Ubuntu 24.04.4 LTS · x86_64 |
+| 规格 | 2 核 / 1967 MB 内存 / 2 GB swap / 40 GB 盘（33 GB 可用） |
+| 时区 | Asia/Shanghai (CST +0800) |
+| 登录 | 用户 ubuntu（sudo 免密），root 禁用；部署公钥 studio-deploy |
+| 部署时间 | 2026-12-03 |
 
 ## 服务
 
 | 项 | 值 |
 |---|---|
-| 应用进程 | `studio.service`（systemd，开机自启） |
-| 监听 | `127.0.0.1:8080`（只对本机，外网走隧道） |
-| 隧道 | `studio-tunnel.service`（cloudflared 快速隧道） |
-| 公网地址 | 见下方「访问地址」（重启会变） |
-| 数据库 | `/var/lib/studio/studio.db` |
-| 备份 | 每日 03:30 → `/var/lib/studio/backups/`，保留 30 天 |
-| 心跳 | 每 10 分钟（防实例被判空闲） |
+| 应用进程 | studio.service（systemd，开机自启） |
+| 监听 | 127.0.0.1:8080（只对本机，外网走隧道） |
+| 隧道进程 | cloudflared.service（远程管理型隧道） |
+| 数据库 | /var/lib/studio/studio.db |
+| 程序 | /opt/studio/studio-server（AOT 单文件，10.5 MB） |
+| Dart SDK | /opt/dart-sdk（3.14.0） |
+| 定时任务 | 仅 */5 * * * * studio-healthcheck；**备份是手动的** |
 
-## 访问地址（正式，永久固定）
+## 访问地址（永久固定）
 
 ```
 https://huangyou.win              ← 主地址
 https://www.huangyou.win          ← 同上（www 别名）
 ```
 
-- 域名：`huangyou.win`（Cloudflare 托管，active）
-- 隧道 ID：`47d07716-3fc1-48de-8a1e-e41c1b05543a`（命名隧道 `studio`）
-- 证书：Cloudflare 自动签发并续期
-- HTTP → HTTPS：应用层 301 强制跳转
-- Cookie：`Secure` 已开启
-- 二维码：`https://huangyou.win/qr.svg`，随访问域名自动更新
+- 域名：huangyou.win（Cloudflare 托管，Zone 212e1dda0b93a8a224175529c4ec27a2）
+- 隧道：0f3dbe34-954b-4fe3-b4d4-597510acc648（名称「黄油」，远程配置，4 条连接健康）
+- 隧道入口：huangyou.win / www.huangyou.win → http://127.0.0.1:8080
+- DNS：两条 CNAME 指向隧道 UUID，**切服务器不需要改解析**
+- 证书：Cloudflare 边缘自动签发
 
-旧临时隧道（`studio-tunnel.service`）已停用，保留以便应急：
+## 换服务器时的动作
 
-```bash
-systemctl enable --now studio-tunnel    # 应急切回
-systemctl disable --now studio-tunnel   # 切回正式
-```
+不需要迁移数据、不需要改 DNS：
 
-## 常用命令
+1. ./tool/deploy.sh ubuntu@新IP --key ~/.ssh/id_ed25519
+2. 新机器上 sudo cloudflared service install <隧道token>
+3. 旧机器 sudo systemctl stop cloudflared（否则两边分流）
 
-```bash
-# 看日志
-ssh root@171.80.8.181 'journalctl -u studio -f'
+## 换下来的旧机器
 
-# 重启应用
-ssh root@171.80.8.181 'systemctl restart studio'
-
-# 手动备份
-ssh root@171.80.8.181 '/opt/studio/backup.sh'
-
-# 升级（本机执行）
-./tool/deploy.sh root@171.80.8.181
-```
-
-## 尚未完成
-
-| 项 | 原因 | 后续 |
-|---|---|---|
-| 正式域名 + HTTPS | 大陆机房需 ICP 备案 | 备案后用 `--domain` 重跑部署，Caddy 自动签证书 |
-| 快速隧道换命名隧道 | 需自有域名接入 Cloudflare | 同上 |
-| 异地备份 | 现在只备到同盘 | 加 rclone 同步到对象存储 |
+171.80.8.181（黄油云主机，原上海机）已于 2026-12-02 起失联：
+SSH 握手被掐断、8080 应用无响应、隧道 0 连接。业务已整体迁到腾讯云香港。
+上面的配置（影棚/套餐/展会/收款码/Turnstile 密钥）随之丢失，新库为全新空白状态。
