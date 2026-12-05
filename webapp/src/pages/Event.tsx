@@ -18,7 +18,7 @@ export default function EventPage() {
   /** 当前查看的日期 */
   const [day, setDay] = useState('')
   const [form, setForm] = useState({
-    cosName: '', series: '', contactName: '', phone: '', expectedShots: '4', remark: '',
+    cosName: '', series: '', contactName: '', phone: '', remark: '',
     mutual: false,   // 互勉合作：免费，金额 0 元
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -53,9 +53,9 @@ export default function EventPage() {
     if (!form.cosName.trim()) e.cosName = '请填写 CN'
     if (!form.contactName.trim()) e.contactName = '请填写 QQ'
     if (!PHONE_RE.test(form.phone)) e.phone = '手机号格式不正确'
-    const shots = Number(form.expectedShots)
-    if (!Number.isFinite(shots) || shots < 1 || shots > 100) e.expectedShots = '张数 1-100'
-    if (picked.some((p) => p.shots < 1 || p.shots > 100)) e.expectedShots = '各时段张数需在 1-100 之间'
+    if (picked.some((p) => !Number.isFinite(p.shots) || p.shots < 1 || p.shots > 100)) {
+      e.shots = '每个时段的张数需在 1-100 之间'
+    }
     setErrors(e)
     if (Object.keys(e).length) { toast.push('请检查表单', 'err'); return }
 
@@ -198,7 +198,7 @@ export default function EventPage() {
                         if (full) return
                         setPicked((prev) => on
                           ? prev.filter((p) => p.slotId !== s.id)
-                          : [...prev, { slotId: s.id, shots: Number(form.expectedShots) || 1 }])
+                          : [...prev, { slotId: s.id, shots: 1 }])
                       }}>
                       <div className="row-between">
                         <b>{s.time}</b>
@@ -264,10 +264,7 @@ export default function EventPage() {
                   onChange={(v) => setForm({ ...form, phone: v })} placeholder="11 位手机号" />
               </Field>
             </div>
-            <Field label="张数" required error={errors.expectedShots}>
-              <Input value={form.expectedShots} type="number" min={1} error={!!errors.expectedShots}
-                onChange={(v) => setForm({ ...form, expectedShots: v })} />
-            </Field>
+            {errors.shots && <div className="note danger mb12">{errors.shots}</div>}
             <Field label="备注">
               <Textarea value={form.remark} maxLength={200}
                 onChange={(v) => setForm({ ...form, remark: v })}
@@ -304,7 +301,18 @@ export default function EventPage() {
             <div className="card card-pad">
               <div style={{ fontWeight: 600 }}>{active.name}</div>
               <div className="muted fs12 mt8"><MapPin size={12} style={{ verticalAlign: -2 }} /> {active.city} · {active.venue}</div>
-              <div className="muted fs12 mt8"><CalendarClock size={12} style={{ verticalAlign: -2 }} /> {active.date}</div>
+              <div className="muted fs12 mt8">
+                <CalendarClock size={12} style={{ verticalAlign: -2 }} />
+                {' '}
+                {daysBetween(active.date, active.endDate ?? active.date).length > 1
+                  ? `${active.date} → ${active.endDate}`
+                  : active.date}
+              </div>
+              {daysBetween(active.date, active.endDate ?? active.date).length > 1 && (
+                <div className="muted fs12 mt8">
+                  正在查看　<b style={{ color: 'var(--gold)' }}>{day.slice(5).replace('-', '/')}</b>
+                </div>
+              )}
               <div className="kv mt16">
                 <span className="k">已选时段</span>
                 <span className="v">{picked.length > 0 ? `${picked.length} 个` : '未选择'}</span>
@@ -385,7 +393,13 @@ export default function EventPage() {
                       {full ? <Tag tone="danger">已约满</Tag> : <Tag tone="ok">可预约</Tag>}
                     </div>
                     <div className="muted fs12"><MapPin size={12} style={{ verticalAlign: -2 }} /> {ev.city} · {ev.venue}</div>
-                    <div className="muted fs12 mt8"><CalendarClock size={12} style={{ verticalAlign: -2 }} /> {ev.date}</div>
+                    <div className="muted fs12 mt8">
+                      <CalendarClock size={12} style={{ verticalAlign: -2 }} />
+                      {' '}
+                      {daysBetween(ev.date, ev.endDate ?? ev.date).length > 1
+                        ? `${ev.date} → ${ev.endDate}`
+                        : ev.date}
+                    </div>
                     <div className="row mt12" style={{ gap: 8 }}>
                       {ev.slots.map((s) => (
                         <Tag key={s.id} tone={s.left > 0 ? 'info' : 'danger'}>
