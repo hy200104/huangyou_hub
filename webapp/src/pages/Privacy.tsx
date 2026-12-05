@@ -26,6 +26,7 @@ export default function Privacy() {
           <li><b>会员充值</b>：手机号、称呼、充值金额与次数、付款渠道</li>
           <li><b>客户登记</b>：姓名、手机号、沟通方式（需你主动勾选同意）</li>
           <li><b>技术信息</b>：登录会话 cookie、访问时的 IP 与浏览器标识（用于防刷与安全审计）</li>
+          <li><b>人机验证</b>：进站时由 Cloudflare Turnstile 处理的少量信号，详见第四节</li>
         </ul>
       </div>
 
@@ -49,7 +50,41 @@ export default function Privacy() {
       </div>
 
       <div className="card card-pad mb16">
-        <div className="h3">四、保存多久</div>
+        <div className="h3">四、人机验证（Cloudflare Turnstile）</div>
+        <p className="fs13" style={{ lineHeight: 1.9 }}>
+          为了防止脚本刷单、恶意占位，本站进站时使用 <b>Cloudflare Turnstile</b> 做一次人机验证。
+          该服务由 Cloudflare, Inc. 提供，我们使用的是官方托管版本，验证结果只告诉我们「是人还是机器人」。
+        </p>
+        <p className="fs13" style={{ lineHeight: 1.9 }}>
+          Cloudflare 为此会处理以下几项信号：
+        </p>
+        <ul className="fs13" style={{ lineHeight: 1.9, paddingLeft: 20 }}>
+          <li>你的 IP 地址</li>
+          <li>浏览器 TLS 指纹（握手特征，不是你的文件或内容）</li>
+          <li>User-Agent（浏览器名称与版本）</li>
+          <li>本站的 Sitekey 与来源域名</li>
+        </ul>
+        <p className="fs13" style={{ lineHeight: 1.9 }}>
+          这些信号<b>仅用于区分真人与机器人、拦截恶意流量</b>，不用于识别、画像或向你推送广告；
+          Cloudflare 表示其无法据此直接识别到具体个人。在这个环节里，本店是数据的控制者，
+          Cloudflare 作为受托方（数据处理者）按我们的指示处理。
+        </p>
+        <p className="fs13" style={{ lineHeight: 1.9 }}>
+          验证通过后，本站会在你的浏览器写入一个 <code>gate_pass</code> cookie（12 小时有效），
+          用来避免每次打开页面都重新验证；到期后会自动失效，你也可以随时清除浏览器数据来撤销它。
+        </p>
+        <p className="fs13" style={{ lineHeight: 1.9 }}>
+          Cloudflare 关于该功能的专门说明见：
+          <a href="https://www.cloudflare.com/en-gb/turnstile-privacy-policy/"
+            target="_blank" rel="noreferrer noopener" style={{ color: 'var(--gold)' }}>
+            Turnstile Privacy Addendum（英文）
+          </a>
+          ，其效力是对 Cloudflare 主隐私政策的补充。
+        </p>
+      </div>
+
+      <div className="card card-pad mb16">
+        <div className="h3">五、保存多久</div>
         <ul className="fs13" style={{ lineHeight: 1.9, paddingLeft: 20 }}>
           <li>预约与订单记录：保存至服务完成后 12 个月，用于对账与售后</li>
           <li>充值与次数流水：随会员卡有效期保存，便于查询历史消费</li>
@@ -59,7 +94,7 @@ export default function Privacy() {
       </div>
 
       <div className="card card-pad mb16">
-        <div className="h3">五、你的权利</div>
+        <div className="h3">六、你的权利</div>
         <p className="fs13" style={{ lineHeight: 1.9 }}>
           你可以随时联系门店要求<b>查询、更正或删除</b>你的个人信息。
           需要删除时，我们会同时作废你的取件码；为履行对账义务必需保留的交易记录除外。
@@ -67,7 +102,7 @@ export default function Privacy() {
       </div>
 
       <div className="card card-pad mb16">
-        <div className="h3">六、取件码说明</div>
+        <div className="h3">七、取件码说明</div>
         <p className="fs13" style={{ lineHeight: 1.9 }}>
           取件码是查询自己预约/订单的凭证，<b>一个手机号只有一个取件码</b>。
           请勿把取件码告诉他人；忘记可联系门店凭手机号核实后重发。
@@ -75,7 +110,7 @@ export default function Privacy() {
       </div>
 
       <div className="card card-pad">
-        <div className="h3">七、联系我们</div>
+        <div className="h3">八、联系我们</div>
         <p className="fs13" style={{ lineHeight: 1.9 }}>
           门店：南阳尘光映画摄影工作室<br />
           电话：17319727263（同微信）<br />
