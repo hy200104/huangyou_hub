@@ -429,7 +429,7 @@ export interface BackendService {
 export interface BackendShowEvent {
   id: string; name: string; date: string; endDate?: string; venue: string; city: string
   pricePerShotCents: number
-  slots: { id: string; time: string; total: number; left: number }[]
+  slots: { id: string; date?: string; time: string; total: number; left: number }[]
 }
 
 export interface BackendPhotoOrder {
@@ -462,13 +462,23 @@ export const backendTrack2 = {
   }>('/api/v1/track2/photo-orders', f),
 
   createEventOrder: (f: {
-    slotId: string; customerName: string; phone: string
-    cosName: string; series: string; expectedShots: number; remark: string
-    mutual?: string
-  }) => post<{
-    id: string; orderNo: string; voucherCode: string
-    amountCents: number; slotTime: string; isMutual: boolean
-  }>('/api/v1/track2/event-orders', f),
+    customerName: string; phone: string; cosName: string; series: string
+    remark: string; mutual?: string
+    /** 多天多时段：每个选中项一行 */
+    items: { slotId: string; shots: number }[]
+  }) =>
+    post<{
+      id: string; orderNo: string; voucherCode: string
+      amountCents: number; unitPriceCents: number; shots: number
+      isMutual: boolean; slotTime: string
+      lines: { slotId: string; date: string; time: string; shots: number; amountCents: number }[]
+      pickupCode: string
+    }>('/api/v1/track2/event-orders', {
+      customerName: f.customerName, phone: f.phone,
+      cosName: f.cosName, series: f.series, remark: f.remark,
+      mutual: f.mutual ?? '',
+      items: JSON.stringify(f.items),
+    }),
 
   collectPhoto: (id: string, channel = 'wechat') =>
     post<{ id: string; amountCents: number; channel: string; paidAt: string }>(
@@ -534,7 +544,9 @@ export function toEventShow(e: BackendShowEvent): EventShow {
     coverFrom: '#3B4C8C',
     coverTo: '#1B2340',
     open: true,
-    slots: e.slots.map((s) => ({ id: s.id, time: s.time, total: s.total, left: s.left })),
+    slots: e.slots.map((s) => ({
+      id: s.id, date: s.date ?? e.date, time: s.time, total: s.total, left: s.left,
+    })),
   }
 }
 
@@ -682,7 +694,7 @@ export interface BackendEventAdmin {
   city: string
   open: boolean
   pricePerShotCents: number
-  slots: { id: string; time: string; total: number; left: number }[]
+  slots: { id: string; date?: string; time: string; total: number; left: number }[]
 }
 
 export const backendEvents = {
@@ -702,7 +714,12 @@ export const backendEvents = {
     }),
   toggle: (id: string) => post<{ open: boolean }>(`/api/v1/admin/events/${id}/toggle`, {}),
   remove: (id: string) => post<{ id: string }>(`/api/v1/admin/events/${id}/delete`, {}),
-  addSlot: (eventId: string, f: { time: string; total: number }) =>
+  /** 把某一天的时段一键套用到展会范围内的其他天 */
+  copySlots: (eventId: string, from: string) =>
+    post<{ copied: number; days: number }>(
+      `/api/v1/admin/events/${eventId}/slots/copy`, { from }),
+
+  addSlot: (eventId: string, f: { time: string; total: number; date?: string }) =>
     post<{ id: string }>(`/api/v1/admin/events/${eventId}/slots`, f),
   updateSlot: (slotId: string, f: { total: number; time?: string }) =>
     post<{ total: number; left: number }>(`/api/v1/admin/slots/${slotId}`, f),

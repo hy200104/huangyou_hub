@@ -129,6 +129,8 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'event_order', 'pay_channel', 'TEXT');
   // 顾客点了「我已完成付款」的时间（顾客端只能声明，最终由店家确认收款）
   _ensureColumn(db, 'event_order', 'paid_notified_at', 'TEXT');
+  // 场照多天：时段归属到具体日期
+  _ensureColumn(db, 'show_slot', 'slot_date', 'TEXT');
   _ensureColumn(db, 'photo_order', 'paid_notified_at', 'TEXT');
   // 正片改成自定义具体时段：14:00-17:00
   _ensureColumn(db, 'photo_order', 'start_time', 'TEXT');

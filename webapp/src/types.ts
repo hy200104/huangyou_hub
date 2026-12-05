@@ -104,6 +104,8 @@ export interface EventShow {
 
 export interface EventSlot {
   id: string
+  /** 所属日期（多天展会每天各自排时段） */
+  date?: string
   time: string // '10:00-12:00'
   total: number
   left: number

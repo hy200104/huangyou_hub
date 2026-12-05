@@ -159,17 +159,81 @@ void mountEventAdminApi(Router router, AppContext ctx, {SessionStore? sessions})
     final ev = db.select('SELECT id FROM show_event WHERE id=? AND store_id=?', [id, storeId]);
     if (ev.isEmpty) return _fail('not_found', '展会不存在', status: 404);
 
+    // 时段归属某一天；不传则落在展会首日
+    final evRow = db.select(
+      'SELECT event_date, COALESCE(end_date, event_date) AS ed FROM show_event WHERE id=?', [id],
+    ).first;
+    final firstDay = evRow['event_date'] as String;
+    final lastDay = evRow['ed'] as String;
+    final date = (f['date'] ?? '').trim().isEmpty ? firstDay : (f['date'] ?? '').trim();
+    if (date.compareTo(firstDay) < 0 || date.compareTo(lastDay) > 0) {
+      return _fail('bad_date', '日期需在展会日期范围内');
+    }
     final seq = count('SELECT COUNT(*) AS c FROM show_slot WHERE event_id=?', [id]) + 1;
     final newId = 'sl${DateTime.now().microsecondsSinceEpoch}';
     db.execute(
-      'INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) '
-      'VALUES (?,?,?,?,?,?)',
-      [newId, id, time, total, total, seq],
+      'INSERT INTO show_slot (id, event_id, slot_date, time_range, total, left_count, sort_no) '
+      'VALUES (?,?,?,?,?,?,?)',
+      [newId, id, date, time, total, total, seq],
     );
-    return _ok({'id': newId});
+    return _ok({'id': newId, 'date': date});
   });
 
   // ---------------- 编辑时段（名额 / 时间） ----------------
+  // 把某一天的时段一键套用到展会范围内的其他所有天
+  router.post('/api/v1/admin/events/<id>/slots/copy', (Request req, String id) async {
+    if (!isStaff(req)) return _fail('unauthorized', '未登录', status: 401);
+    final f = await readForm(req);
+    final ev = db.select(
+      'SELECT event_date, COALESCE(end_date, event_date) AS ed FROM show_event WHERE id=? AND store_id=?',
+      [id, storeId],
+    );
+    if (ev.isEmpty) return _fail('not_found', '展会不存在', status: 404);
+    final firstDay = ev.first['event_date'] as String;
+    final lastDay = ev.first['ed'] as String;
+    final from = (f['from'] ?? '').trim().isEmpty ? firstDay : (f['from'] ?? '').trim();
+
+    final src = db.select(
+      'SELECT time_range, total FROM show_slot WHERE event_id=? AND slot_date=? ORDER BY sort_no',
+      [id, from],
+    );
+    if (src.isEmpty) return _fail('no_slots', '这一天还没有时段可套用', status: 409);
+
+    var added = 0;
+    final days = <String>[];
+    var day = DateTime.parse(firstDay);
+    final last = DateTime.parse(lastDay);
+    while (!day.isAfter(last)) {
+      final d = day.toIso8601String().substring(0, 10);
+      days.add(d);
+      day = day.add(const Duration(days: 1));
+    }
+    for (final d in days) {
+      if (d == from) continue;
+      var seq = (db.select(
+                'SELECT COALESCE(MAX(sort_no),0) AS m FROM show_slot WHERE event_id=?', [id],
+              ).first['m'] as int?) ??
+          0;
+      for (final s in src) {
+        // 同一天同一时段已存在就不重复添加，避免冲掉手工排的内容
+        final dup = db.select(
+          'SELECT 1 FROM show_slot WHERE event_id=? AND slot_date=? AND time_range=? LIMIT 1',
+          [id, d, s['time_range']],
+        ).isNotEmpty;
+        if (dup) continue;
+        seq++;
+        db.execute(
+          'INSERT INTO show_slot (id, event_id, slot_date, time_range, total, left_count, sort_no) '
+          'VALUES (?,?,?,?,?,?,?)',
+          ['sl${DateTime.now().microsecondsSinceEpoch}$seq', id, d, s['time_range'],
+           intOf(s['total']), intOf(s['total']), seq],
+        );
+        added++;
+      }
+    }
+    return _ok({'copied': added, 'days': days.length});
+  });
+
   router.post('/api/v1/admin/slots/<slotId>', (Request req, String slotId) async {
     if (!isStaff(req)) return _fail('unauthorized', '未登录', status: 401);
     final f = await readForm(req);

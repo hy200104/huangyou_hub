@@ -105,6 +105,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         'slots': slots
             .map((s) => {
                   'id': s['id'],
+                  'date': strOf(s['slot_date'] ?? e['event_date']),
                   'time': s['time_range'],
                   'total': intOf(s['total']),
                   'left': intOf(s['left_count']),
@@ -117,7 +118,8 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
   router.get('/api/v1/track2/events/all', (Request req) => guard(req, () {
         final events = db.select('SELECT * FROM show_event WHERE store_id=?', [storeId]);
         return _ok(events.map((e) {
-          final slots = db.select('SELECT * FROM show_slot WHERE event_id=?', [e['id']]);
+          final slots = db.select(
+              'SELECT * FROM show_slot WHERE event_id=? ORDER BY slot_date, sort_no', [e['id']]);
           return {
             'id': e['id'],
             'name': e['name'],
@@ -432,46 +434,91 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('bad_phone', '手机号格式不正确');
     }
     if (name.isEmpty) return _fail('bad_name', '请填写联系人');
-    // 防滥用：同号/同 IP 频率 + 待处理单上限（以前完全没有限制）
     final abuse1 = AntiAbuse(db).checkOrder(req: req, phone: phone, table: 'event_order');
     if (abuse1 != null) return _fail('too_frequent', abuse1, status: 429);
-    final slotId = f['slotId'] ?? '';
-    final s = db.select('SELECT * FROM show_slot WHERE id=?', [slotId]);
-    if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
-    // 展会关闭后不能再下单（以前只查名额，关闭形同虚设）
-    final evOpen = db.select('SELECT open FROM show_event WHERE id=?', [s.first['event_id']]);
-    if (evOpen.isEmpty || intOf(evOpen.first['open']) != 1) {
-      return _fail('event_closed', '该展会已结束报名', status: 409);
+
+    // 一次下单可含多天多个时段：items=[{"slotId":"..","shots":1}, ...]
+    // 兼容旧参数：只传 slotId + expectedShots 时视为单条
+    final want = <({String slotId, int shots})>[];
+    final rawItems = (f['items'] ?? '').trim();
+    if (rawItems.isNotEmpty) {
+      List<dynamic> parsed;
+      try {
+        parsed = jsonDecode(rawItems) as List<dynamic>;
+      } catch (_) {
+        return _fail('bad_items', '提交内容格式不正确');
+      }
+      for (final e in parsed) {
+        if (e is! Map) return _fail('bad_items', '提交内容格式不正确');
+        final sid = (e['slotId'] ?? '').toString().trim();
+        final sh = int.tryParse('${e['shots'] ?? ''}') ?? 0;
+        if (sid.isEmpty) return _fail('bad_items', '缺少时段');
+        want.add((slotId: sid, shots: sh));
+      }
+    } else {
+      final sid = (f['slotId'] ?? '').trim();
+      if (sid.isEmpty) return _fail('bad_items', '请选择拍摄时段');
+      want.add((slotId: sid, shots: int.tryParse(f['expectedShots'] ?? '') ?? 4));
     }
-    if (intOf(s.first['left_count']) <= 0) return _fail('sold_out', '该时段名额已满', status: 409);
+    if (want.isEmpty) return _fail('bad_items', '请至少选择一个时段');
+    if (want.length > 20) return _fail('too_many_items', '一次最多选择 20 个时段');
+    final seen = <String>{};
+    for (final it in want) {
+      if (!seen.add(it.slotId)) return _fail('dup_slot', '同一个时段只能选一次');
+      if (it.shots <= 0) return _fail('bad_shots', '张数必须大于 0');
+    }
 
-    final shots = int.tryParse(f['expectedShots'] ?? '') ?? 4;
-    if (shots <= 0) return _fail('bad_shots', '张数必须大于 0');
-
-    // 互勉合作：不收费，金额固定 0（不限张数单价，展会没定价也能约）
     final mutual = (f['mutual'] ?? '') == '1' || (f['mutual'] ?? '').toLowerCase() == 'true';
 
-    // 单价挂在展会上，金额 = 单价 × 张数
-    final evRows = db.select(
-      'SELECT price_per_shot_cents, name FROM show_event WHERE id=?', [s.first['event_id']],
-    );
-    final unitPrice = evRows.isEmpty ? 0 : intOf(evRows.first['price_per_shot_cents']);
+    String? eventId;
+    var unitPrice = 0;
+    final lines = <({String slotId, String date, String time, int shots, int cents})>[];
+    for (final it in want) {
+      final s = db.select('SELECT * FROM show_slot WHERE id=?', [it.slotId]);
+      if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
+      final sid = s.first['event_id'] as String;
+      eventId ??= sid;
+      if (sid != eventId) return _fail('cross_event', '一次只能预约同一个展会的时段');
+
+      final evOpen = db.select('SELECT open FROM show_event WHERE id=?', [sid]);
+      if (evOpen.isEmpty || intOf(evOpen.first['open']) != 1) {
+        return _fail('event_closed', '该展会已结束报名', status: 409);
+      }
+      if (intOf(s.first['left_count']) <= 0) {
+        return _fail('sold_out',
+            '${strOf(s.first['slot_date'])} ${strOf(s.first['time_range'])} 已满', status: 409);
+      }
+      final ev = db.select('SELECT price_per_shot_cents FROM show_event WHERE id=?', [sid]);
+      unitPrice = intOf(ev.first['price_per_shot_cents']);
+      final cents = mutual ? 0 : unitPrice * it.shots;
+      lines.add((
+        slotId: it.slotId,
+        date: strOf(s.first['slot_date']),
+        time: strOf(s.first['time_range']),
+        shots: it.shots,
+        cents: cents,
+      ));
+    }
     if (!mutual && unitPrice <= 0) {
       return _fail('no_price', '该展会还没设置每张单价，请联系店家', status: 409);
     }
-    final amount = mutual ? 0 : unitPrice * shots;
+
+    final totalShots = lines.fold<int>(0, (a, l) => a + l.shots);
+    final totalCents = lines.fold<int>(0, (a, l) => a + l.cents);
     final id = 'eo${DateTime.now().microsecondsSinceEpoch}';
     final code = voucher();
     final eventOrderNo = orderNo('EV');
 
     db.execute('BEGIN IMMEDIATE');
     try {
-      // 条件更新：并发下不会把名额扣成负数（以前靠 CHECK 兜底会报 500）
-      db.execute('UPDATE show_slot SET left_count = left_count - 1 WHERE id=? AND left_count > 0',
-          [slotId]);
-      if (db.updatedRows == 0) {
-        db.execute('ROLLBACK');
-        return _fail('sold_out', '该时段名额已满', status: 409);
+      for (final l in lines) {
+        db.execute(
+            'UPDATE show_slot SET left_count = left_count - 1 WHERE id=? AND left_count > 0',
+            [l.slotId]);
+        if (db.updatedRows == 0) {
+          db.execute('ROLLBACK');
+          return _fail('sold_out', '${l.date} ${l.time} 已满', status: 409);
+        }
       }
       db.execute(
         'INSERT INTO event_order (id, order_no, voucher_code, store_id, event_id, slot_id, '
@@ -479,23 +526,38 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         'is_mutual, status, created_at, updated_at) '
         'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [
-          id, eventOrderNo, code, storeId, s.first['event_id'], slotId,
-          name, phone, f['cosName'], f['series'], shots, f['remark'],
-          amount, mutual ? 1 : 0, 'pending', _now(), _now(),
+          id, eventOrderNo, code, storeId, eventId, lines.first.slotId,
+          name, phone, f['cosName'], f['series'], totalShots, f['remark'],
+          totalCents, mutual ? 1 : 0, 'pending', _now(), _now(),
         ],
       );
+      var seq = 0;
+      for (final l in lines) {
+        seq++;
+        db.execute(
+          'INSERT INTO event_order_item (id, order_id, slot_id, slot_date, time_range, '
+          'expected_shots, amount_cents, created_at) VALUES (?,?,?,?,?,?,?,?)',
+          ['eoi${id}-${seq}', id, l.slotId, l.date, l.time, l.shots, l.cents, _now()],
+        );
+      }
       db.execute('COMMIT');
     } catch (e) {
       db.execute('ROLLBACK');
       return _fail('create_failed', '$e', status: 500);
     }
-    // 任何下单的手机号都自动获得会员身份与取件码
+
     final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now());
     return _ok({
       'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
-      'amountCents': amount, 'status': 'pending', 'isMutual': mutual,
-      'unitPriceCents': unitPrice, 'shots': shots,
-      'slotTime': s.first['time_range'],
+      'amountCents': totalCents, 'status': 'pending', 'isMutual': mutual,
+      'unitPriceCents': unitPrice, 'shots': totalShots,
+      'slotTime': lines.first.time,
+      'lines': lines
+          .map((l) => {
+                'slotId': l.slotId, 'date': l.date, 'time': l.time,
+                'shots': l.shots, 'amountCents': l.cents,
+              })
+          .toList(),
       'pickupCode': mem.pin, 'isNewMember': mem.isNew,
     });
   });
@@ -573,8 +635,16 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       db.execute('UPDATE event_order SET status=?, updated_at=? WHERE id=?', [status, _now(), id]);
       // 取消时把名额还回去，避免"取消后名额永久占用"
       if (status == 'cancelled' && row.first['status'] != 'cancelled') {
-        db.execute('UPDATE show_slot SET left_count = left_count + 1 WHERE id=?',
-            [row.first['slot_id']]);
+        final items = db.select('SELECT slot_id FROM event_order_item WHERE order_id=?', [id]);
+        if (items.isEmpty) {
+          db.execute('UPDATE show_slot SET left_count = left_count + 1 WHERE id=?',
+              [row.first['slot_id']]);
+        } else {
+          for (final it in items) {
+            db.execute('UPDATE show_slot SET left_count = left_count + 1 WHERE id=?',
+                [it['slot_id']]);
+          }
+        }
       }
       db.execute('COMMIT');
     } catch (e) {

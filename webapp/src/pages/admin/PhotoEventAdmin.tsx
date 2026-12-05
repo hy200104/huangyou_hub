@@ -114,7 +114,11 @@ export default function PhotoEventAdmin() {
 
   const [evList, setEvList] = useState<BackendEventAdmin[] | null>(null)
   const [evEdit, setEvEdit] = useState<Partial<BackendEventAdmin> | null>(null)
-  const [slotEdit, setSlotEdit] = useState<{ eventId: string; slotId?: string; time: string; total: string } | null>(null)
+  const [slotEdit, setSlotEdit] = useState<{
+    eventId: string; slotId?: string; time: string; total: string; date?: string
+  } | null>(null)
+  /** 时段表当前查看的日期（多天展会） */
+  const [slotDay, setSlotDay] = useState<Record<string, string>>({})
 
   const loadShows = useCallback(() => {
     backendEvents.all().then(setEvList).catch(() => setEvList([]))
@@ -500,16 +504,47 @@ export default function PhotoEventAdmin() {
                     </div>
                   </div>
 
+                  {(() => {
+                    const days: string[] = []
+                    const start = ev.date
+                    const end = ev.endDate && ev.endDate >= start ? ev.endDate : start
+                    const d = new Date(start + 'T00:00:00')
+                    const last = new Date(end + 'T00:00:00')
+                    while (d <= last && days.length < 60) {
+                      days.push(d.toISOString().slice(0, 10))
+                      d.setDate(d.getDate() + 1)
+                    }
+                    const cur = slotDay[ev.id] ?? days[0]
+                    return (
+                      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                        {days.map((x) => (
+                          <button key={x}
+                            className={`btn btn-sm ${cur === x ? 'btn-primary' : 'btn-ghost'}`}
+                            onClick={() => setSlotDay({ ...slotDay, [ev.id]: x })}>
+                            {x.slice(5)}
+                            <span className="muted" style={{ marginLeft: 4 }}>
+                              {ev.slots.filter((s) => (s.date ?? ev.date) === x).length}
+                            </span>
+                          </button>
+                        ))}
+                        <span className="muted fs12">共 {days.length} 天</span>
+                      </div>
+                    )
+                  })()}
+
                   <table className="tbl" style={{ minWidth: 0 }}>
                     <thead>
                       <tr>
-                        <th>时段</th><th className="num">总数</th>
+                        <th>日期</th><th>时段</th><th className="num">总数</th>
                         <th className="num">剩余</th><th>操作</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {ev.slots.map((sl) => (
+                      {ev.slots
+                        .filter((sl) => (sl.date ?? ev.date) === (slotDay[ev.id] ?? ev.date))
+                        .map((sl) => (
                         <tr key={sl.id}>
+                          <td data-label="日期">{(sl.date ?? ev.date).slice(5)}</td>
                           <td data-label="时段">{sl.time}</td>
                           <td data-label="总数" className="num">{sl.total}</td>
                           <td data-label="剩余" className="num">
@@ -545,14 +580,36 @@ export default function PhotoEventAdmin() {
                         </tr>
                       ))}
                       <tr>
-                        <td colSpan={4}>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => setSlotEdit({ eventId: ev.id, time: '', total: '1' })}
-                          >
-                            <Plus size={12} /> 新增时段
-                          </Button>
+                        <td colSpan={5}>
+                          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() => setSlotEdit({
+                                eventId: ev.id, time: '', total: '1',
+                                date: slotDay[ev.id] ?? ev.date,
+                              })}
+                            >
+                              <Plus size={12} /> 新增时段
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={async () => {
+                                const from = slotDay[ev.id] ?? ev.date
+                                if (!confirm(`把 ${from.slice(5)} 的时段套用到其他所有天？已有安排的天不会覆盖`)) return
+                                try {
+                                  const r = await backendEvents.copySlots(ev.id, from)
+                                  toast.push(`已新增 ${r.copied} 个时段`)
+                                  loadShows()
+                                } catch (e) {
+                                  toast.push((e as Error).message, 'err')
+                                }
+                              }}
+                            >
+                              套用到其他天
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     </tbody>
@@ -661,7 +718,8 @@ export default function PhotoEventAdmin() {
                 if (slotEdit.slotId) {
                   await backendEvents.updateSlot(slotEdit.slotId, { total, time: slotEdit.time })
                 } else {
-                  await backendEvents.addSlot(slotEdit.eventId, { time: slotEdit.time, total })
+                  await backendEvents.addSlot(slotEdit.eventId,
+                    { time: slotEdit.time, total, date: slotEdit.date })
                 }
                 toast.push('已保存')
                 setSlotEdit(null)
@@ -675,6 +733,15 @@ export default function PhotoEventAdmin() {
       >
         {slotEdit && (
           <>
+            {!slotEdit.slotId && (
+              <Field label="所属日期" required hint="可留空，默认落在展会首日">
+                <Input
+                  value={slotEdit.date ?? ''}
+                  onChange={(v) => setSlotEdit({ ...slotEdit, date: v })}
+                  placeholder="2027-01-01"
+                />
+              </Field>
+            )}
             <Field label="时段" required hint="单个时间如 9:30，也可写区间 10:00-12:00">
               <Input
                 value={slotEdit.time}

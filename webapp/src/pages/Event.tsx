@@ -12,7 +12,10 @@ export default function EventPage() {
   const toast = useToast()
   const [list, setList] = useState<EventShow[] | null>(null)
   const [active, setActive] = useState<EventShow | null>(null)
-  const [slotId, setSlotId] = useState('')
+  /** 已选时段：支持跨天多选 */
+  const [picked, setPicked] = useState<{ slotId: string; shots: number }[]>([])
+  /** 当前查看的日期 */
+  const [day, setDay] = useState('')
   const [form, setForm] = useState({
     cosName: '', series: '', contactName: '', phone: '', expectedShots: '4', remark: '',
     mutual: false,   // 互勉合作：免费，金额 0 元
@@ -25,19 +28,36 @@ export default function EventPage() {
     backendTrack2.events().then((r) => setList(r.map(toEventShow))).catch(() => setList([]))
   useEffect(() => { load() }, [])
 
+  const daysOf = (e: EventShow) => {
+    const start = e.date
+    const end = e.endDate && e.endDate >= start ? e.endDate : start
+    const out: string[] = []
+    const d = new Date(start + 'T00:00:00')
+    const last = new Date(end + 'T00:00:00')
+    while (d <= last && out.length < 60) {
+      out.push(d.toISOString().slice(0, 10))
+      d.setDate(d.getDate() + 1)
+    }
+    return out.length ? out : [start]
+  }
+
   const openEvent = (e: EventShow) => {
     setActive(e)
-    const first = e.slots.find((s) => s.left > 0)
-    setSlotId(first?.id ?? '')
+    setPicked([])
+    const days = daysOf(e)
+    const firstDayWithSlot = days.find((d) => e.slots.some((x) => (x.date ?? e.date) === d && x.left > 0))
+    setDay(firstDayWithSlot ?? days[0])
     setDone(null)
     setErrors({})
   }
 
   const submit = async () => {
     if (!active) return
-    const slot = active.slots.find((s) => s.id === slotId)
-    if (!slot) { toast.push('请选择拍摄时段', 'err'); return }
-    if (slot.left <= 0) { toast.push('该时段名额已满', 'err'); return }
+    if (picked.length === 0) { toast.push('请至少选择一个拍摄时段', 'err'); return }
+    for (const p of picked) {
+      const s = active.slots.find((x) => x.id === p.slotId)
+      if (!s || s.left <= 0) { toast.push('所选时段名额不足，请重新选择', 'err'); return }
+    }
 
     const e: Record<string, string> = {}
     if (!form.cosName.trim()) e.cosName = '请填写 CN'
@@ -45,6 +65,7 @@ export default function EventPage() {
     if (!PHONE_RE.test(form.phone)) e.phone = '手机号格式不正确'
     const shots = Number(form.expectedShots)
     if (!Number.isFinite(shots) || shots < 1 || shots > 100) e.expectedShots = '张数 1-100'
+    if (picked.some((p) => p.shots < 1 || p.shots > 100)) e.expectedShots = '各时段张数需在 1-100 之间'
     setErrors(e)
     if (Object.keys(e).length) { toast.push('请检查表单', 'err'); return }
 
@@ -52,17 +73,19 @@ export default function EventPage() {
     try {
       {
         const r = await backendTrack2.createEventOrder({
-          slotId, customerName: form.contactName, phone: form.phone,
+          customerName: form.contactName, phone: form.phone,
           cosName: form.cosName, series: form.series,
-          expectedShots: shots, remark: form.remark,
+          remark: form.remark,
           mutual: form.mutual ? '1' : '',
+          items: picked.map((p) => ({ slotId: p.slotId, shots: p.shots })),
         })
         setDone({
-          id: r.id, orderNo: '', voucherCode: r.voucherCode,
-          eventId: active.id, eventName: active.name, slotId,
-          slotTime: r.slotTime, userId: '', contactName: form.contactName,
+          id: r.id, orderNo: r.orderNo || '', voucherCode: r.voucherCode,
+          eventId: active.id, eventName: active.name, slotId: picked[0]?.slotId ?? '',
+          slotTime: r.lines.map((l) => `${l.date.slice(5)} ${l.time}`).join(' / '),
+          userId: '', contactName: form.contactName,
           phone: form.phone, cosName: form.cosName, series: form.series,
-          expectedShots: shots, remark: form.remark,
+          expectedShots: r.shots, remark: form.remark,
           isMutual: r.isMutual,
           amount: r.amountCents / 100, payMethod: 'offline',
           status: 'pending', adminRemark: '',
@@ -130,31 +153,107 @@ export default function EventPage() {
 
   // ---------- 预约表单 ----------
   if (active) {
-    const slot = active.slots.find((s) => s.id === slotId)
     return (
       <div className="page">
         <button className="btn btn-ghost btn-sm mb16" onClick={() => setActive(null)}>← 返回展会列表</button>
         <div className="layout-main-side">
           <div className="card card-pad">
-            <div className="h3">选择拍摄时段</div>
-            <div className="col" style={{ gap: 8, marginBottom: 18 }}>
-              {active.slots.map((s) => {
-                const full = s.left <= 0
-                return (
-                  <div key={s.id}
-                    className={`pkg${slotId === s.id ? ' on' : ''}`}
-                    style={{ padding: 14, textAlign: 'left', opacity: full ? 0.45 : 1, cursor: full ? 'not-allowed' : 'pointer' }}
-                    onClick={() => !full && setSlotId(s.id)}>
-                    <div className="row-between">
-                      <b>{s.time}</b>
-                      <span className={full ? 'danger-text fs12' : 'fs12 muted'}>
-                        {full ? '已约满' : `剩余 ${s.left} / ${s.total} 名额`}
-                      </span>
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <div className="h3" style={{ marginBottom: 8 }}>选择拍摄时段</div>
+              <span className="muted fs12">可以跨天选择多个时段，一次下单</span>
             </div>
+
+            {/* 日期条：展会日期范围内的每一天 */}
+            {(() => {
+              const days = daysOf(active)
+              return days.length > 1 ? (
+                <div className="days" style={{ marginBottom: 10 }}>
+                  {days.map((d) => {
+                    const dt = new Date(d + 'T00:00:00')
+                    const left = active.slots
+                      .filter((x) => (x.date ?? active.date) === d)
+                      .reduce((a, x) => a + x.left, 0)
+                    return (
+                      <button key={d}
+                        className={`day${day === d ? ' on' : ''}`}
+                        onClick={() => setDay(d)}>
+                        <span>{dt.getMonth() + 1}/{dt.getDate()}</span>
+                        <small>{['日', '一', '二', '三', '四', '五', '六'][dt.getDay()]}</small>
+                        <em>{left > 0 ? `剩 ${left}` : '满'}</em>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null
+            })()}
+
+            <div className="slots" style={{ marginBottom: 18 }}>
+              {active.slots.filter((s) => (s.date ?? active.date) === day).length === 0 && (
+                <div className="muted fs13">这一天还没有排时段</div>
+              )}
+              {active.slots
+                .filter((s) => (s.date ?? active.date) === day)
+                .map((s) => {
+                  const full = s.left <= 0
+                  const on = picked.some((p) => p.slotId === s.id)
+                  return (
+                    <div key={s.id}
+                      className={`pkg${on ? ' on' : ''}`}
+                      style={{
+                        padding: 12, textAlign: 'left', minWidth: 132,
+                        opacity: full ? 0.45 : 1,
+                        cursor: full ? 'not-allowed' : 'pointer',
+                      }}
+                      onClick={() => {
+                        if (full) return
+                        setPicked((prev) => on
+                          ? prev.filter((p) => p.slotId !== s.id)
+                          : [...prev, { slotId: s.id, shots: Number(form.expectedShots) || 1 }])
+                      }}>
+                      <div className="row-between">
+                        <b>{s.time}</b>
+                        {on && <Ticket size={14} color="#E0B060" />}
+                      </div>
+                      <div className={full ? 'danger-text fs12' : 'fs12 muted'}>
+                        {full ? '已约满' : `剩 ${s.left}/${s.total}`}
+                      </div>
+                    </div>
+                  )
+                })}
+            </div>
+
+            {picked.length > 0 && (
+              <div className="card card-pad mb16" style={{ background: 'rgba(224,176,96,.05)' }}>
+                <div className="row-between mb12">
+                  <b>已选 {picked.length} 个时段</b>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setPicked([])}>清空</button>
+                </div>
+                <div className="col" style={{ gap: 8 }}>
+                  {picked.map((p) => {
+                    const s = active.slots.find((x) => x.id === p.slotId)
+                    return (
+                      <div key={p.slotId} className="row-between" style={{ gap: 10, flexWrap: 'wrap' }}>
+                        <span className="fs13">
+                          {(s?.date ?? active.date).slice(5)}　{s?.time}
+                        </span>
+                        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                          <span className="muted fs12">张数</span>
+                          <div style={{ width: 72 }}>
+                            <Input type="number" value={String(p.shots)}
+                              onChange={(v) => setPicked((prev) => prev.map((x) =>
+                                x.slotId === p.slotId ? { ...x, shots: Number(v) || 0 } : x))} />
+                          </div>
+                          <button className="btn btn-sm btn-ghost"
+                            onClick={() => setPicked((prev) => prev.filter((x) => x.slotId !== p.slotId))}>
+                            移除
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="h3">填写预约信息</div>
             <div className="form-2col" >
@@ -216,8 +315,18 @@ export default function EventPage() {
               <div style={{ fontWeight: 600 }}>{active.name}</div>
               <div className="muted fs12 mt8"><MapPin size={12} style={{ verticalAlign: -2 }} /> {active.city} · {active.venue}</div>
               <div className="muted fs12 mt8"><CalendarClock size={12} style={{ verticalAlign: -2 }} /> {active.date}</div>
-              <div className="kv mt16"><span className="k">已选时段</span><span className="v">{slot?.time ?? '未选择'}</span></div>
-              <div className="kv"><span className="k">剩余名额</span><span className="v">{slot ? `${slot.left} 个` : '—'}</span></div>
+              <div className="kv mt16">
+                <span className="k">已选时段</span>
+                <span className="v">{picked.length > 0 ? `${picked.length} 个` : '未选择'}</span>
+              </div>
+              {picked.length > 0 && (
+                <div className="muted fs12" style={{ lineHeight: 1.9 }}>
+                  {picked.map((p) => {
+                    const s = active.slots.find((x) => x.id === p.slotId)
+                    return <div key={p.slotId}>{(s?.date ?? active.date).slice(5)}　{s?.time}　{p.shots} 张</div>
+                  })}
+                </div>
+              )}
               {form.mutual ? (
                 <>
                   <div className="kv"><span className="k">合作方式</span><span className="v">互勉（免费）</span></div>
@@ -232,21 +341,27 @@ export default function EventPage() {
               ) : (
                 <>
                   <div className="kv">
-                    <span className="k">单价 × 张数</span>
-                    <span className="v">¥{active?.pricePerShot ?? 0} × {form.expectedShots || 0}</span>
+                    <span className="k">单价 × 总张数</span>
+                    <span className="v">
+                      ¥{active?.pricePerShot ?? 0} ×
+                      {picked.reduce((a, p) => a + (Number(p.shots) || 0), 0)}
+                    </span>
                   </div>
                   <div className="kv">
                     <span className="k">费用</span>
                     <span className="v gold" style={{ fontSize: 18 }}>
-                      ¥{((active?.pricePerShot ?? 0) * (Number(form.expectedShots) || 0)).toFixed(0)}
+                      ¥{(
+                        (active?.pricePerShot ?? 0) *
+                        picked.reduce((a, p) => a + (Number(p.shots) || 0), 0)
+                      ).toFixed(0)}
                     </span>
                   </div>
                   <div className="note mt12">提交后店家会联系你确认档期与付款，到店付款即可</div>
                 </>
               )}
-              <Button block className="mt12" loading={submitting} disabled={!slot || slot.left <= 0} onClick={submit}>
-                {!slot || slot.left <= 0
-                  ? '请选择有剩余名额的时段'
+              <Button block className="mt12" loading={submitting} disabled={picked.length === 0} onClick={submit}>
+                {picked.length === 0
+                  ? '请选择拍摄时段'
                   : form.mutual ? '提交互勉预约（免费）' : '提交预约（待店家确认）'}
               </Button>
             </div>
