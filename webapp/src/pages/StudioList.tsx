@@ -23,7 +23,6 @@ export default function StudioList() {
             styles: x.styles && x.styles.length > 0 ? x.styles : ['影棚'],
             capacity: x.capacity,
             pricePerHour: Math.round((x.pricePerHourCents ?? 0) / 100),
-            rating: 5,
             description: x.description ?? '',
             online: true,
             imageUrl: x.imageUrl ?? null,
@@ -66,9 +65,6 @@ export default function StudioList() {
                 <div className="cover-txt">
                   <div className="cover-title">{s.name}</div>
                   <div className="cover-sub">{s.styles.join(' · ')}</div>
-                </div>
-                <div style={{ position: 'absolute', top: 14, right: 16, zIndex: 1 }}>
-                  <span className="rating">★ {s.rating.toFixed(1)}</span>
                 </div>
               </div>
               <div className="card-body">

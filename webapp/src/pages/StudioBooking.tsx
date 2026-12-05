@@ -47,7 +47,6 @@ export default function StudioBookingPage() {
           styles: x.styles && x.styles.length > 0 ? x.styles : ['影棚'],
           capacity: x.capacity,
           pricePerHour: Math.round((x.pricePerHourCents ?? 0) / 100),
-          rating: 5,
           description: x.description ?? '',
           online: true,
         })

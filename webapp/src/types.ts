@@ -33,7 +33,6 @@ export interface Studio {
   styles: string[] // 白棚 / 实景棚 / 暗黑风 …
   capacity: number
   pricePerHour: number
-  rating: number
   description: string
   online: boolean
 }
