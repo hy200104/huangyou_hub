@@ -201,7 +201,7 @@ function HomePage() {
       </div>
 
       <div className="center mt24" style={{ paddingBottom: 8 }}>
-        <Link to="/privacy" className="fs12 muted">隐私政策 · 我们如何收集与使用你的信息</Link>
+        <Link to="/privacy" className="fs12 muted">隐私政策与免责条款</Link>
       </div>
     </div>
   )
