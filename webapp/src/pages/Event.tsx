@@ -157,7 +157,7 @@ export default function EventPage() {
             {(() => {
               const days = daysOf(active)
               return days.length > 1 ? (
-                <div className="days" style={{ marginBottom: 10 }}>
+                <div className="ef-days" style={{ marginBottom: 10 }}>
                   {days.map((d) => {
                     const dt = new Date(d + 'T00:00:00')
                     const left = active.slots
@@ -165,11 +165,12 @@ export default function EventPage() {
                       .reduce((a, x) => a + x.left, 0)
                     return (
                       <button key={d}
-                        className={`day${day === d ? ' on' : ''}`}
+                        type="button"
+                        className={`ef-day${day === d ? ' on' : ''}${left === 0 ? ' full' : ''}`}
                         onClick={() => setDay(d)}>
-                        <span>{dt.getMonth() + 1}/{dt.getDate()}</span>
-                        <small>{['日', '一', '二', '三', '四', '五', '六'][dt.getDay()]}</small>
-                        <em>{left > 0 ? `剩 ${left}` : '满'}</em>
+                        <b>{dt.getMonth() + 1}/{dt.getDate()}</b>
+                        <i>周{['日', '一', '二', '三', '四', '五', '六'][dt.getDay()]}</i>
+                        <em>{left > 0 ? `剩 ${left}` : '已满'}</em>
                       </button>
                     )
                   })}
