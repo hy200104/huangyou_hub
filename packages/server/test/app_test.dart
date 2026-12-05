@@ -123,11 +123,11 @@ void main() {
     expect(noMethod.statusCode, 400);
     expect(body(await noMethod.readAsString())['error']['code'], 'bad_method');
 
-    // 走次卡但该单没绑会员
+    // 走次卡：下单即自动成为会员，但没有次数
     final times = await post('/api/v1/bookings/$id/settle',
         {'method': 'times', 'timesNeeded': '1'});
     expect(times.statusCode, 409);
-    expect(body(await times.readAsString())['error']['code'], 'no_member');
+    expect(body(await times.readAsString())['error']['code'], 'not_enough_times');
 
     // 全程没有生成结算
     expect(db.select('SELECT COUNT(*) AS c FROM settlement').first['c'], 0);

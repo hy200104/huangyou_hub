@@ -8,6 +8,7 @@ import '../../core/parse.dart';
 import '../../core/anti_abuse.dart';
 import '../../core/http.dart';
 import '../../src/audit.dart';
+import 'members.dart';
 import '../pay/credit.dart';
 import '../../src/auth.dart';
 
@@ -246,10 +247,13 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         entityId: id,
         after: {'orderNo': no, 'amountCents': amount, 'hours': hours, 'source': 'web'},
         terminal: 'web');
+    // 任何下单的手机号都自动获得会员身份与取件码
+    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now());
     return _ok({
       'id': id, 'orderNo': no, 'amountCents': amount,
       'hours': hours, 'unitPriceCents': unitCents, 'status': 'pending',
       'startTime': startTime, 'endTime': endTime, 'period': period,
+      'pickupCode': mem.pin, 'isNewMember': mem.isNew,
     });
   });
 
@@ -485,11 +489,14 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       db.execute('ROLLBACK');
       return _fail('create_failed', '$e', status: 500);
     }
+    // 任何下单的手机号都自动获得会员身份与取件码
+    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now());
     return _ok({
       'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
       'amountCents': amount, 'status': 'pending', 'isMutual': mutual,
       'unitPriceCents': unitPrice, 'shots': shots,
       'slotTime': s.first['time_range'],
+      'pickupCode': mem.pin, 'isNewMember': mem.isNew,
     });
   });
 

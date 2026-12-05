@@ -6,8 +6,7 @@ const NAV = [
   { to: '/member', label: '会员充值' },
   { to: '/portrait', label: '正片预约' },
   { to: '/event', label: '场照预约' },
-  { to: '/my-bookings', label: '我的预约' },
-  { to: '/lookup', label: '查询订单' },
+  { to: '/my-bookings', label: '我的预约/订单' },
 ]
 
 export default function UserLayout() {

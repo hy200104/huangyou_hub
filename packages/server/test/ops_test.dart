@@ -158,45 +158,78 @@ void main() {
     });
   });
 
-  group('游客订单查询', () {
-    test('订单号 + 手机号能查到影棚预约', () async {
+  group('顾客自助查询（手机号 + 取件码）', () {
+    test('下单后自动拿到取件码，用它查出自己的预约', () async {
       final b = await newBooking();
+      final code = b['pickupCode'] as String;
+      expect(code.length, 4);
+
       final r = await post('/api/v1/orders/lookup',
-          {'orderNo': b['orderNo'] as String, 'phone': '13800001234'}, auth: false);
+          {'phone': '13800001234', 'pin': code}, auth: false);
       final raw = await r.readAsString();
       expect(r.statusCode, 200, reason: raw);
-      expect(body(raw)['data']['kind'], 'studio');
+      final d = body(raw)['data'] as Map<String, dynamic>;
+      expect((d['bookings'] as List).length, 1);
+      expect((d['member'] as Map)['phone'], '13800001234');
+    });
+
+    test('取件码不对查不到', () async {
+      await newBooking();
+      final r = await post('/api/v1/orders/lookup',
+          {'phone': '13800001234', 'pin': '0000'}, auth: false);
+      expect(r.statusCode, 401);
+      expect(body(await r.readAsString())['error']['code'], 'login_failed');
     });
 
     test('手机号不对查不到', () async {
       final b = await newBooking();
       final r = await post('/api/v1/orders/lookup',
-          {'orderNo': b['orderNo'] as String, 'phone': '13900009999'}, auth: false);
-      expect(r.statusCode, 404);
+          {'phone': '13900000000', 'pin': b['pickupCode'] as String}, auth: false);
+      expect(r.statusCode, 401);
     });
 
-    test('订单号小写也能查（大小写不敏感）', () async {
-      final b = await newBooking();
+    test('取件码格式不对直接被拒', () async {
       final r = await post('/api/v1/orders/lookup',
-          {'orderNo': (b['orderNo'] as String).toLowerCase(), 'phone': '13800001234'}, auth: false);
-      expect(r.statusCode, 200);
+          {'phone': '13800001234', 'pin': 'abc'}, auth: false);
+      expect(r.statusCode, 400);
+      expect(body(await r.readAsString())['error']['code'], 'bad_pin');
     });
 
-    test('能查到正片与场照', () async {
-      final p = await post('/api/v1/track2/photo-orders', {'customerName': '张三', 'wechat': '123456789',
-        'phone': '13800001234', 'theme': '测试', 'date': '2026-12-17', 'period': 'afternoon'}, auth: false);
-      final pNo = body(await p.readAsString())['data']['orderNo'] as String;
-      final r1 = await post('/api/v1/orders/lookup', {'orderNo': pNo, 'phone': '13800001234'}, auth: false);
-      expect(body(await r1.readAsString())['data']['kind'], 'photo');
+    test('一个手机号的正片、场照、预约一次全查出来', () async {
+      final b = await newBooking();
+      final code = b['pickupCode'] as String;
 
-      final e = await post('/api/v1/track2/event-orders', {
-        'slotId': 'ev1s1', 'customerName': '张三', 'phone': '13800001234',
+      Future<void> mkPhoto() async {
+        await post('/api/v1/track2/photo-orders', {
+          'customerName': '张三', 'phone': '13800001234', 'wechat': '1',
+          'theme': '角色A', 'scene': 'indoor',
+          'date': '2026-12-20', 'startTime': '14:00', 'endTime': '16:00',
+        }, auth: false);
+      }
+      await mkPhoto();
+
+      final r = await post('/api/v1/orders/lookup',
+          {'phone': '13800001234', 'pin': code}, auth: false);
+      final d = body(await r.readAsString())['data'] as Map<String, dynamic>;
+      expect((d['bookings'] as List).length, 1);
+      expect((d['photoOrders'] as List).length, 1);
+      expect((d['eventOrders'] as List), isEmpty);
+    });
+
+    test('同一个手机号只有一个取件码', () async {
+      final b1 = await newBooking();
+      final r = await post('/api/v1/bookings', {
+        'studioId': studioId, 'date': '2025-06-02', 'start': '10:00', 'hours': '2',
+        'customerName': '张三', 'phone': '13800001234', 'mode': 'full', 'deposit': '0',
       }, auth: false);
-      final eNo = body(await e.readAsString())['data']['orderNo'] as String;
-      final r2 = await post('/api/v1/orders/lookup', {'orderNo': eNo, 'phone': '13800001234'}, auth: false);
-      expect(body(await r2.readAsString())['data']['kind'], 'event');
+      final b2 = body(await r.readAsString())['data'] as Map<String, dynamic>;
+      expect(b2['pickupCode'], b1['pickupCode']);
+      expect(b2['isNewMember'], false);
+      expect(db.select("SELECT COUNT(*) AS c FROM member WHERE phone='13800001234'")
+          .first['c'], 1);
     });
   });
+
 }
 
 void seedShow(Database db) {

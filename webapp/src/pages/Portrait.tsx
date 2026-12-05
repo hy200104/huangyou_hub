@@ -138,7 +138,7 @@ export default function Portrait() {
           )}
 
           <div className="row mt16" style={{ justifyContent: 'center' }}>
-            <Link to="/lookup" className="btn btn-ghost">查询订单</Link>
+            <Link to="/my-bookings" className="btn btn-ghost">查看我的预约</Link>
             <Button onClick={() => { setDone(null); setForm({ ...form, theme: '', costume: '' }) }}>
               再预约一单
             </Button>

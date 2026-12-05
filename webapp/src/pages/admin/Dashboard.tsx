@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import {
   CalendarCheck, CheckCircle2, TrendingUp, Wallet,
 } from 'lucide-react'
-import { backendDashboard } from '../../services/backend'
+import { backendDashboard, backendTodos } from '../../services/backend'
+import Todos from './Todos'
+import DayClose from './DayClose'
 import { BarChart } from '../../components/Chart'
 import { Card, Skeleton, StatusTag, Tag } from '../../components/ui'
 import type { RechargeRecord } from '../../types'
@@ -27,10 +29,12 @@ interface Overview {
 const KIND_TEXT: Record<string, string> = { studio: '影棚', photo: '正片', event: '场照' }
 
 export default function Dashboard() {
+  const [todoTotal, setTodoTotal] = useState(0)
   const [data, setData] = useState<Overview | null>(null)
   const [tab, setTab] = useState<'booking' | 'recharge'>('booking')
 
   useEffect(() => {
+    backendTodos.list().then((d) => setTodoTotal(d.total)).catch(() => {})
     backendDashboard.overview().then((o) => {
       type St = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'scheduled'
       const norm = (st: string): St =>
@@ -89,6 +93,26 @@ export default function Dashboard() {
           </div>
         ))}
       </div>
+
+      <div className="card card-pad mb16">
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div className="h3" style={{ margin: 0 }}>
+            待办事项
+            {todoTotal > 0 && (
+              <span style={{
+                marginLeft: 8, padding: '1px 7px', borderRadius: 10, fontSize: 12,
+                background: 'rgba(255,107,91,.16)', color: '#FF6B5B', fontWeight: 600,
+              }}>{todoTotal}</span>)}
+          </div>
+          {todoTotal === 0 && <span className="muted fs12">全部处理完了</span>}
+        </div>
+        <div className="mt12"><Todos embedded /></div>
+      </div>
+
+      <details className="card card-pad mb16">
+        <summary style={{ cursor: 'pointer', fontSize: 15, fontWeight: 600 }}>日结对账</summary>
+        <div className="mt12"><DayClose embedded /></div>
+      </details>
 
       <Card>
         <div className="card-head">

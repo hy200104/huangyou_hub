@@ -235,13 +235,16 @@ void main() {
       expect(d['revenueCents'], 15000, reason: '营业额 = 定金 + 尾款');
     });
 
-    test('非会员预约不能用次数', () async {
-      final b = await createBooking(extra: {'phone': '13900009999'});
-      final id = b['body']['data']['id'] as String;
-      final r = await post('/api/v1/bookings/$id/settle',
-          {'method': 'times', 'timesNeeded': '1'}, auth: true);
+    test('下单即自动成为会员，但没次数仍不能用次数核销', () async {
+      final c = await post('/api/v1/bookings', {
+        'studioId': 'studio-a', 'date': '2025-03-06', 'start': '09:00', 'hours': '2',
+        'customerName': '张三', 'phone': '13800000001',
+        'mode': 'full', 'deposit': '0', 'payMethod': 'online',
+      });
+      final id = body(await c.readAsString())['data']['id'] as String;
+      final r = await post('/api/v1/bookings/$id/settle', {'method': 'times'}, auth: true);
       expect(r.statusCode, 409);
-      expect(body(await r.readAsString())['error']['code'], 'no_member');
+      expect(body(await r.readAsString())['error']['code'], 'not_enough_times');
     });
 
     test('未登录不能核销', () async {

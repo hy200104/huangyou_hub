@@ -451,6 +451,9 @@ void _ensureIndexes(Database db) {
     'CREATE INDEX IF NOT EXISTS idx_recharge_phone ON recharge_order(phone)',
     // 场照订单
     'CREATE INDEX IF NOT EXISTS idx_event_order_status ON event_order(store_id, status)',
+    // 一个手机号一个取件码：码在门店内全局唯一
+    'CREATE UNIQUE INDEX IF NOT EXISTS uq_member_pin ON member(store_id, pin_plain) '
+        "WHERE pin_plain IS NOT NULL AND pin_plain != ''",
     // 同一影棚同一开始时间只能有一张未取消的单（防连点/并发重复提交）
     'CREATE UNIQUE INDEX IF NOT EXISTS uq_booking_slot ON booking(studio_id, start_at) '
         "WHERE status != 'cancelled'",

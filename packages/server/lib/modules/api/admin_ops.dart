@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import '../../core/app_context.dart';
 import '../../core/http.dart';
@@ -157,6 +159,41 @@ void mountStudioAdminApi(Router router, AppContext ctx, {SessionStore? sessions}
       );
 
   // 新建 / 编辑
+
+/// 把 dataURL 图片落盘到 uploads/studio/，返回相对路径；不合法返回 null
+
+/// 上传根目录：与 upload.dart 保持一致的优先级
+String _uploadRoot(Database db) {
+  final v = configOf(db, 'upload_dir')?.trim();
+  if (v != null && v.isNotEmpty) return v;
+  return Platform.environment['STUDIO_UPLOAD_DIR'] ?? '/opt/studio/uploads';
+}
+String? _saveStudioCover(Database db, String studioId, String raw) {
+  if (raw.isEmpty || !raw.startsWith('data:image/')) return null;
+  final comma = raw.indexOf(',');
+  if (comma < 0) return null;
+  final mime = raw.substring(5, comma).split(';').first.trim().toLowerCase();
+  final ext = switch (mime) {
+    'image/png' => 'png',
+    'image/jpeg' || 'image/jpg' => 'jpg',
+    'image/webp' => 'webp',
+    _ => '',
+  };
+  if (ext.isEmpty) return null;
+  List<int> bytes;
+  try {
+    bytes = base64Decode(raw.substring(comma + 1));
+  } catch (_) {
+    return null;
+  }
+  if (bytes.isEmpty || bytes.length > 3 * 1024 * 1024) return null;
+  final dir = Directory('${_uploadRoot(db)}/studio');
+  dir.createSync(recursive: true);
+  final name = '$studioId-${DateTime.now().millisecondsSinceEpoch}.$ext';
+  File('${dir.path}/$name').writeAsBytesSync(bytes);
+  return 'studio/$name';
+}
+
   router.post('/api/v1/admin/studios', (Request req) async {
     if (!isStaff(req)) return fail('unauthorized', '未登录', status: 401);
     final f = await readForm(req);
@@ -188,7 +225,12 @@ void mountStudioAdminApi(Router router, AppContext ctx, {SessionStore? sessions}
         "VALUES (?,?,?,?,'active',?,?,?,?,?)",
         [newId, storeId, name, capacity, sort, styles, areaSqm, description, priceCents],
       );
-      return ok({'id': newId});
+      // 新建时就带的封面图（可选）
+      final cover = _saveStudioCover(db, newId, (f['cover'] ?? '').trim());
+      if (cover != null) {
+        db.execute('UPDATE studio SET cover_image=? WHERE id=?', [cover, newId]);
+      }
+      return ok({'id': newId, 'coverImage': cover});
     }
     final exists = db.select('SELECT id FROM studio WHERE id=? AND store_id=?', [id, storeId]);
     if (exists.isEmpty) return fail('not_found', '影棚不存在', status: 404);

@@ -6,6 +6,7 @@ import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
 import '../../core/parse.dart';
+import 'members.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
 import 'times_hold.dart';
@@ -208,70 +209,98 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     });
   });
 
-  // ---------------- 游客订单查询（订单号 + 手机号） ----------------
+  // ---------------- 顾客自助查询：手机号 + 取件码 ----------------
+  // 不再用订单号查询。一个手机号下所有单据一次返回，前端「我的预约/订单」共用。
   router.post('/api/v1/orders/lookup', (Request req) async {
     final f = await readForm(req);
-    final orderNo = (f['orderNo'] ?? '').trim().toUpperCase();
     final phone = (f['phone'] ?? '').trim();
-    if (orderNo.isEmpty || !RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
-      return _fail('bad_input', '请填写订单号和手机号');
+    final pin = (f['pin'] ?? f['code'] ?? '').trim();
+    if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
+      return _fail('bad_phone', '请输入正确的手机号');
+    }
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
+      return _fail('bad_pin', '取件码是 4 位数字');
+    }
+    final m = verifyPickupCode(db, storeId, phone, pin);
+    if (m == null) {
+      // 不区分「没这个人」和「码不对」，避免被枚举
+      return _fail('login_failed', '手机号或取件码不正确', status: 401);
     }
 
-    final booking = db.select(
+    final bookings = db.select(
       'SELECT b.*, s.name AS studio_name FROM booking b JOIN studio s ON s.id=b.studio_id '
-      'WHERE b.store_id=? AND UPPER(b.order_no)=? AND b.customer_phone=?',
-      [storeId, orderNo, phone],
+      'WHERE b.store_id=? AND b.customer_phone=? ORDER BY b.start_at DESC LIMIT 100',
+      [storeId, phone],
     );
-    if (booking.isNotEmpty) {
-      final b = booking.first;
-      return _ok({
-        'kind': 'studio',
-        'orderNo': b['order_no'],
-        'title': b['studio_name'],
-        'startAt': b['start_at'],
-        'endAt': b['end_at'],
-        'amountCents': intOf(b['total_amount_cents']),
-        'depositPaidCents': intOf(b['deposit_paid_cents']),
-        'status': b['status'],
-      });
-    }
-
-    final photo = db.select(
-      'SELECT * FROM photo_order WHERE store_id=? AND UPPER(order_no)=? AND phone=?',
-      [storeId, orderNo, phone],
+    final photos = db.select(
+      'SELECT * FROM photo_order WHERE store_id=? AND phone=? '
+      'ORDER BY shoot_date DESC, created_at DESC LIMIT 100',
+      [storeId, phone],
     );
-    if (photo.isNotEmpty) {
-      final o = photo.first;
-      return _ok({
-        'kind': 'photo',
-        'orderNo': o['order_no'],
-        'title': o['service_name'] ?? '',
-        'date': o['shoot_date'] ?? '',
-        'amountCents': intOf(o['amount_cents']),
-        'status': o['status'],
-      });
-    }
-
-    final event = db.select(
-      'SELECT o.*, e.name AS event_name, s.time_range FROM event_order o '
-      'JOIN show_event e ON e.id=o.event_id JOIN show_slot s ON s.id=o.slot_id '
-      'WHERE o.store_id=? AND UPPER(o.order_no)=? AND o.phone=?',
-      [storeId, orderNo, phone],
+    final events = db.select(
+      'SELECT o.*, e.name AS event_name, e.event_date, s.time_range FROM event_order o '
+      'JOIN show_event e ON e.id=o.event_id LEFT JOIN show_slot s ON s.id=o.slot_id '
+      'WHERE o.store_id=? AND o.phone=? ORDER BY e.event_date DESC, o.created_at DESC LIMIT 100',
+      [storeId, phone],
     );
-    if (event.isNotEmpty) {
-      final o = event.first;
-      return _ok({
-        'kind': 'event',
-        'orderNo': o['order_no'],
-        'title': o['event_name'],
-        'slotTime': o['time_range'],
-        'voucherCode': o['voucher_code'],
-        'amountCents': intOf(o['amount_cents']),
-        'status': o['status'],
-      });
-    }
+    final recharges = db.select(
+      'SELECT * FROM recharge_order WHERE store_id=? AND phone=? '
+      'ORDER BY created_at DESC LIMIT 50',
+      [storeId, phone],
+    );
+    final card = db.select('SELECT * FROM member_card WHERE member_id=?', [m['id']]);
 
-    // 不区分"订单不存在"和"手机号不对"，避免被枚举
-    return _fail('not_found', '没查到这笔订单，请核对订单号和手机号', status: 404);
+    return _ok({
+      'member': {
+        'name': m['name'],
+        'phone': m['phone'],
+        'timesBalance': card.isEmpty ? 0 : intOf(card.first['times_balance']),
+        'status': m['status'],
+      },
+      'bookings': bookings.map((b) => {
+            'id': b['id'],
+            'orderNo': b['order_no'],
+            'title': b['studio_name'],
+            'startAt': b['start_at'],
+            'endAt': b['end_at'],
+            'amountCents': intOf(b['total_amount_cents']),
+            'depositPaidCents': intOf(b['deposit_paid_cents']),
+            'status': b['status'],
+          }).toList(),
+      'photoOrders': photos.map((o) => {
+            'id': o['id'],
+            'orderNo': o['order_no'],
+            'title': strOf(o['theme']).isEmpty ? strOf(o['service_name']) : o['theme'],
+            'date': strOf(o['shoot_date']),
+            'startTime': strOf(o['start_time']),
+            'endTime': strOf(o['end_time']),
+            'amountCents': intOf(o['amount_cents']),
+            'paidAt': strOf(o['paid_at']),
+            'paidNotifiedAt': strOf(o['paid_notified_at']),
+            'status': o['status'],
+          }).toList(),
+      'eventOrders': events.map((o) => {
+            'id': o['id'],
+            'orderNo': o['order_no'],
+            'title': o['event_name'],
+            'date': strOf(o['event_date']),
+            'slotTime': strOf(o['time_range']),
+            'voucherCode': strOf(o['voucher_code']),
+            'expectedShots': intOf(o['expected_shots']),
+            'amountCents': intOf(o['amount_cents']),
+            'isMutual': intOf(o['is_mutual']) == 1,
+            'paidAt': strOf(o['paid_at']),
+            'paidNotifiedAt': strOf(o['paid_notified_at']),
+            'status': o['status'],
+          }).toList(),
+      'recharges': recharges.map((r) => {
+            'id': r['id'],
+            'orderNo': r['order_no'],
+            'title': intOf(r['total_times']).toString() + ' 次卡',
+            'amountCents': intOf(r['pay_cents']),
+            'status': r['status'],
+            'createdAt': strOf(r['created_at']),
+          }).toList(),
+    });
   });
 }

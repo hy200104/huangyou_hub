@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Camera, Download, Plus } from 'lucide-react'
+import PhotoQrCard from '../../components/PhotoQrCard'
 import {
   backendConfig, backendEvents, backendTrack2, toPhotoBooking,
   type BackendEventAdmin, backendPay } from '../../services/backend'
@@ -267,6 +268,7 @@ export default function PhotoEventAdmin() {
 
   return (
     <div>
+      <PhotoQrCard />
       {/* 正片/场照独立收入：不进影棚日结，单独核算 */}
       <div className="card card-pad mb16">
         <div className="row-between mb12">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarRange, Download, Plus, Wallet } from 'lucide-react'
+import { CalendarRange, Download, Plus } from 'lucide-react'
 import { SLOT_HOURS, slotLabel } from '../../services/util'
 import {
   backendBooking, backendBookings, backendOps, backendStudios, backendUploads,
@@ -8,7 +8,7 @@ import {
 import { addDays, ymd } from '../../services/util'
 import type { StudioBooking } from '../../types'
 import {
-  Button, Empty, Field, Input, Pagination, PAY_TEXT, Select, StatusTag, TableSkeleton, Tag,
+  Button, Empty, Field, Input, Pagination, PAY_TEXT, Select, StatusTag, TableSkeleton,
 } from '../../components/ui'
 import { DataTable, type Column } from '../../components/Table'
 import { Modal } from '../../components/Modal'
@@ -66,18 +66,16 @@ export default function StudioAdmin() {
   const [bStudios, setBStudios] = useState<BackendStudioAdmin[] | null>(null)
   const [bEditing, setBEditing] = useState<{
     id?: string; name: string; capacity: number; imageUrl?: string | null
-    pricePerHour: number; areaSqm: number; styles: string; description: string
+    pricePerHour: number; areaSqm: number
+    /** 新建时选的封面（dataURL），保存时一起提交 */
+    coverData?: string | null
   } | null>(null)
   const [uploading, setUploading] = useState(false)
   const selStudio = useSelection<{ id: string }>(bStudios)
 
-  const [priceDraft, setPriceDraft] = useState<Record<string, string>>({})
   const loadStudios = useCallback(() => {
     backendStudios.all().then((list) => {
       setBStudios(list)
-      setPriceDraft(Object.fromEntries(
-        list.map((x) => [x.id, String(((x.pricePerHourCents ?? 0) / 100).toFixed(0))]),
-      ))
     }).catch(() => setBStudios([]))
   }, [])
   useEffect(() => { loadStudios() }, [loadStudios])
@@ -319,48 +317,10 @@ export default function StudioAdmin() {
       {/* ============ 影棚 ============ */}
       {tab === 'studios' && (
         <>
-          <div className="card card-pad mb16">
-            <div className="h3 row" style={{ gap: 8 }}>
-              <Wallet size={16} /> 影棚价格
-            </div>
-            <p className="sub mb12">影棚按「2 小时一档」出租，这里填的是每档价，改完立刻生效。</p>
-            {bStudios === null ? null : bStudios.length === 0 ? (
-              <Empty text="还没有影棚" />
-            ) : bStudios.map((st) => (
-              <div className="row-between" key={st.id}
-                style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-                <div>
-                  <b>{st.name}</b>
-                  <span className="muted fs12" style={{ marginLeft: 8 }}>
-                    {st.styles.join('/') || '无风格'} · {st.areaSqm}㎡
-                    {st.status !== 'active' && ' · 已下架'}
-                  </span>
-                </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <div style={{ width: 110 }}>
-                    <Input type="number" value={priceDraft[st.id] ?? ''}
-                      onChange={(v) => setPriceDraft({ ...priceDraft, [st.id]: v })} />
-                  </div>
-                  <span className="muted fs12">元/档</span>
-                  <Button size="sm" onClick={async () => {
-                    const yuan = Number(priceDraft[st.id])
-                    if (!(yuan > 0)) { toast.push('价格必须大于 0', 'err'); return }
-                    try {
-                      await backendStudios.setPrice(st.id, yuan)
-                      toast.push(`${st.name} 已改为 ¥${yuan}/档`)
-                      loadStudios()
-                    } catch (e) {
-                      toast.push((e as Error).message, 'err')
-                    }
-                  }}>保存</Button>
-                </div>
-              </div>
-            ))}
-          </div>
 
           <div className="row-between mb16">
             <div className="sub">共 {bStudios?.length ?? 0} 个影棚，下架后用户端不再展示。</div>
-            <Button size="sm" onClick={() => setBEditing({ name: '', capacity: 4, pricePerHour: 150, areaSqm: 100, styles: '白棚', description: '' })}>
+            <Button size="sm" onClick={() => setBEditing({ name: '', capacity: 2, pricePerHour: 150, areaSqm: 0 })}>
               <Plus size={14} /> 新增影棚
             </Button>
           </div>
@@ -422,7 +382,6 @@ export default function StudioAdmin() {
                       </td>
                       <td data-label="影棚"><b>{st.name}</b></td>
                       <td data-label="风格">
-                        {(st.styles ?? []).map((t) => <Tag key={t}>{t}</Tag>)}
                       </td>
                       <td data-label="面积" className="num">{st.areaSqm ?? '—'} ㎡</td>
                       <td data-label="容纳" className="num">{st.capacity} 人</td>
@@ -440,8 +399,6 @@ export default function StudioAdmin() {
                               imageUrl: st.imageUrl,
                               pricePerHour: (st.pricePerHourCents ?? 0) / 100,
                               areaSqm: st.areaSqm ?? 0,
-                              styles: (st.styles ?? []).join(','),
-                              description: st.description ?? '',
                             })}>
                             编辑
                           </Button>
@@ -765,8 +722,7 @@ export default function StudioAdmin() {
                   capacity: bEditing.capacity,
                   pricePerHour: bEditing.pricePerHour,
                   areaSqm: bEditing.areaSqm,
-                  styles: bEditing.styles,
-                  description: bEditing.description,
+                  cover: bEditing.coverData ?? '',
                 })
                 toast.push('已保存')
                 setBEditing(null)
@@ -792,15 +748,11 @@ export default function StudioAdmin() {
                 <Input type="number" value={String(bEditing.areaSqm)}
                   onChange={(v) => setBEditing({ ...bEditing, areaSqm: Number(v) || 0 })} />
               </Field>
-              <Field label="风格标签" hint="多个用逗号分隔，如 白棚,极简">
-                <Input value={bEditing.styles}
-                  onChange={(v) => setBEditing({ ...bEditing, styles: v })} />
+              <Field label="单价（元/小时）" required hint="按 2 小时一档计价">
+                <Input type="number" value={String(bEditing.pricePerHour)}
+                  onChange={(v) => setBEditing({ ...bEditing, pricePerHour: Number(v) || 0 })} />
               </Field>
             </div>
-            <Field label="简介">
-              <Input value={bEditing.description}
-                onChange={(v) => setBEditing({ ...bEditing, description: v })} />
-            </Field>
 
             <Field label="封面预览图" hint="JPG / PNG / WebP，不超过 3MB">
               <div className="row" style={{ gap: 14, alignItems: 'center' }}>
@@ -819,23 +771,37 @@ export default function StudioAdmin() {
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
-                    disabled={!bEditing.id || uploading}
+                    disabled={uploading}
                     onChange={(e) => {
                       const f = e.target.files?.[0]
-                      if (f) pickImage(f)
                       e.target.value = ''
+                      if (!f) return
+                      if (f.size > 3 * 1024 * 1024) { toast.push('图片不能超过 3MB', 'err'); return }
+                      if (bEditing.id) {
+                        // 已存在的影棚：直接传到服务器
+                        pickImage(f)
+                        return
+                      }
+                      // 新建：先读成 dataURL 预览，保存时随表单一起提交
+                      const reader = new FileReader()
+                      reader.onload = () => setBEditing({
+                        ...bEditing,
+                        coverData: String(reader.result),
+                        imageUrl: String(reader.result),
+                      })
+                      reader.readAsDataURL(f)
                     }}
                     style={{ fontSize: 13 }}
                   />
                   {!bEditing.id && (
-                    <div className="muted fs12 mt8">先保存影棚，再回来上传封面</div>
+                    <div className="muted fs12 mt8">选好的图片会跟影棚一起保存</div>
                   )}
                   {uploading && <div className="muted fs12 mt8">上传中…</div>}
                 </div>
               </div>
             </Field>
             <div className="note">
-              价格在「系统设置 → 影棚价格」里统一改。
+              每个影棚的价格在新建/编辑弹窗里单独设置。
             </div>
           </>
         )}

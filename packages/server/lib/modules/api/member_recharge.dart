@@ -7,6 +7,7 @@ import '../../core/app_context.dart';
 import '../../core/rate_limit.dart';
 import '../../src/auth.dart';
 import '../../core/http.dart';
+import 'members.dart';
 import 'member_common.dart';
 
 /// 会员充值：生成批次、真实收款订单、确认到账、充值记录
@@ -280,7 +281,7 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
     if (member.isEmpty) {
       final mid = 'm${DateTime.now().microsecondsSinceEpoch}';
       final ts = nowStr();
-      pin = (1000 + DateTime.now().microsecondsSinceEpoch % 9000).toString();
+      pin = newPickupCode(db, storeId);
       db.execute('BEGIN IMMEDIATE');
       try {
         db.execute(

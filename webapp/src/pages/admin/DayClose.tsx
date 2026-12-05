@@ -9,7 +9,7 @@ const CHANNEL: Record<string, string> = {
   wechat: '微信', alipay: '支付宝', cash: '现金', mock: '模拟', card: '充值卡',
 }
 
-export default function DayClose() {
+export default function DayClose({ embedded = false }: { embedded?: boolean } = {}) {
   const toast = useToast()
   const [date, setDate] = useState(ymd(new Date()))
   const [data, setData] = useState<BackendDayClose | null>(null)
@@ -21,7 +21,7 @@ export default function DayClose() {
   useEffect(() => { load() }, [load])
 
   return (
-    <div>
+    <div style={embedded ? undefined : { paddingTop: 0 }}>
       <div className="filters">
         <div className="f">
           <label>日期</label>

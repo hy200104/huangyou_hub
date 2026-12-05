@@ -207,6 +207,7 @@ export const backendConfig = {
   }>('/api/v1/public/config'),
   admin: () => call<{
     turnstileSiteKey: string; turnstileSecretSet: boolean
+    photoQrWechat: string | null; photoQrAlipay: string | null
     turnstileEnabled: boolean; gatePassHours: number
     photoPriceCents: number; photoServiceName: string
     payQrWechat: string | null; payQrAlipay: string | null; payNotice: string
@@ -651,16 +652,17 @@ export const backendStudios = {
   all: () => call<BackendStudioAdmin[]>('/api/v1/studios'),
   save: (f: {
     id?: string; name: string; capacity: number
-    pricePerHour?: number; areaSqm?: number; styles?: string; description?: string
+    pricePerHour?: number; areaSqm?: number
+    /** 新建时直接带的封面（dataURL） */
+    cover?: string
   }) =>
-    post<{ id: string }>('/api/v1/admin/studios', {
+    post<{ id: string; coverImage: string | null }>("/api/v1/admin/studios", {
       id: f.id ?? '',
       name: f.name,
       capacity: f.capacity,
       pricePerHour: f.pricePerHour ?? 0,
       areaSqm: f.areaSqm ?? 0,
-      styles: f.styles ?? '',
-      description: f.description ?? '',
+      cover: f.cover ?? '',
     }),
   setPrice: (id: string, pricePerHour: number) =>
     post<{ id: string; pricePerHourCents: number }>(
@@ -742,14 +744,29 @@ export const backendOps = {
       }[]
     }>(`/api/v1/admin/audit?${p}`)
   },
-  lookupOrder: (orderNo: string, phone: string) =>
+  /** 顾客自助查询：手机号 + 取件码，一次拿到全部单据 */
+  myOrders: (phone: string, pin: string) =>
     post<{
-      kind: 'studio' | 'photo' | 'event'
-      orderNo: string; title: string
-      startAt?: string; endAt?: string; date?: string; slotTime?: string
-      voucherCode?: string
-      amountCents: number; depositPaidCents?: number; status: string
-    }>('/api/v1/orders/lookup', { orderNo, phone }),
+      member: { name: string; phone: string; timesBalance: number; status: string }
+      bookings: {
+        id: string; orderNo: string; title: string; startAt: string; endAt: string
+        amountCents: number; depositPaidCents: number; status: string
+      }[]
+      photoOrders: {
+        id: string; orderNo: string; title: string; date: string
+        startTime: string; endTime: string; amountCents: number
+        paidAt: string; paidNotifiedAt: string; status: string
+      }[]
+      eventOrders: {
+        id: string; orderNo: string; title: string; date: string; slotTime: string
+        voucherCode: string; expectedShots: number; amountCents: number
+        isMutual: boolean; paidAt: string; paidNotifiedAt: string; status: string
+      }[]
+      recharges: {
+        id: string; orderNo: string; title: string
+        amountCents: number; status: string; createdAt: string
+      }[]
+    }>('/api/v1/orders/lookup', { phone, pin }),
 }
 
 // ---------------- 充值活动 ----------------

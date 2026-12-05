@@ -10,9 +10,9 @@ import Member from './pages/Member'
 import Portrait from './pages/Portrait'
 import EventPage from './pages/Event'
 import MyBookings from './pages/MyBookings'
-import OrderLookup from './pages/OrderLookup'
 
 const AdminLogin = lazy(() => import('./pages/admin/Login'))
+const Privacy = lazy(() => import('./pages/Privacy'))
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'))
 const AdminTodos = lazy(() => import('./pages/admin/Todos'))
 const StudioAdmin = lazy(() => import('./pages/admin/StudioAdmin'))
@@ -36,7 +36,8 @@ export default function App() {
         <Route path="/portrait" element={<Portrait />} />
         <Route path="/event" element={<EventPage />} />
         <Route path="/my-bookings" element={<MyBookings />} />
-        <Route path="/lookup" element={<OrderLookup />} />
+        <Route path="/lookup" element={<Navigate to="/my-bookings" replace />} />
+        <Route path="/privacy" element={<Privacy />} />
       </Route>
 
       {/* 管理端 */}

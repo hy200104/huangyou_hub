@@ -110,7 +110,7 @@ function Section({ g }: { g: TodoGroup }) {
   )
 }
 
-export default function Todos() {
+export default function Todos({ embedded = false }: { embedded?: boolean } = {}) {
   const toast = useToast()
   const [data, setData] = useState<TodoBoard | null>(null)
   const [busy, setBusy] = useState(false)
@@ -136,7 +136,7 @@ export default function Todos() {
     <div>
       <div className="row-between mb16" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div>
-          <h1 className="h1" style={{ margin: 0 }}>待办事项</h1>
+          {!embedded && <h1 className="h1" style={{ margin: 0 }}>待办事项</h1>}
           <div className="muted fs13 mt8">
             三条业务线分开放，处理完自动从这里消失
             {data ? ` · 共 ${data.total} 件待处理` : ''}

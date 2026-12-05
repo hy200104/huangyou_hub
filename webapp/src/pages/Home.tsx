@@ -199,12 +199,13 @@ function HomePage() {
           </div>
         )}
       </div>
+
+      <div className="center mt24" style={{ paddingBottom: 8 }}>
+        <Link to="/privacy" className="fs12 muted">隐私政策 · 我们如何收集与使用你的信息</Link>
+      </div>
     </div>
   )
 }
-
-
-/** 首页：先过人机验证，再渲染内容 */
 
 /** 首页：先过人机验证，再渲染内容 */
 export default function Home() {

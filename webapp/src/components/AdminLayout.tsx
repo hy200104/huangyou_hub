@@ -1,16 +1,14 @@
 import { useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Aperture, CalendarClock, History, ImageIcon, LayoutDashboard, ListTodo, LogOut,
-  Megaphone, Menu, Settings, Users, Wallet, Wallet2,
+  Aperture, CalendarClock, History, ImageIcon, LayoutDashboard, LogOut,
+  Megaphone, Menu, Settings, Users, Wallet,
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { backendAuth, backendTodos } from '../services/backend'
 
 const ITEMS = [
   { to: '/admin', label: '数据看板', icon: LayoutDashboard, exact: true },
-  { to: '/admin/todos', label: '待办事项', icon: ListTodo },
-  { to: '/admin/dayclose', label: '日结对账', icon: Wallet2 },
   { to: '/admin/member', label: '会员充值后台管理', icon: Wallet },
   { to: '/admin/studio', label: '影棚预约后台管理', icon: Aperture },
   { to: '/admin/photo-event', label: '正片/场照后台管理', icon: CalendarClock },
@@ -75,7 +73,7 @@ export default function AdminLayout() {
             >
               <i.icon size={16} />
               {i.label}
-              {i.to === '/admin/todos' && todoCount > 0 && (
+              {i.to === '/admin' && todoCount > 0 && (
                 <span className="sb-badge">{todoCount > 99 ? '99+' : todoCount}</span>
               )}
             </NavLink>

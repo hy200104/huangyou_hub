@@ -9,6 +9,7 @@ import '../../core/parse.dart';
 import '../../core/anti_abuse.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
+import 'members.dart';
 import 'times_hold.dart';
 
 /// 影棚预约 + 核销的 JSON 接口。
@@ -211,10 +212,17 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
           return _fail('not_enough_times', '会员卡次数不足，请重新下单', status: 409);
         }
       }
+      // 任何下单的手机号都自动获得会员身份与取件码（不充值也是会员）
+      final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: nowStr());
+      if (memberId == null) {
+        db.execute('UPDATE booking SET member_id=? WHERE id=?', [mem.memberId, id]);
+      }
       final row = db.select('SELECT order_no, deposit_refund_deadline FROM booking WHERE id=?', [id]).first;
       return _ok({
         'id': id,
         'orderNo': row['order_no'],
+        'pickupCode': mem.pin,
+        'isNewMember': mem.isNew,
         'amountCents': amount,
         'depositRequiredCents': depositCents,
         'refundDeadline': row['deposit_refund_deadline'],
