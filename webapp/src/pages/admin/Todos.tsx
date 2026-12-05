@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   AlertTriangle, Aperture, CalendarClock, CheckCircle2, Clock, RefreshCw, Wallet,
 } from 'lucide-react'
+import { ymd } from '../../services/util'
 import { backendTodos, type TodoBoard, type TodoGroup, type TodoItem } from '../../services/backend'
 import { Button, Empty, Skeleton, Tag } from '../../components/ui'
 import { useToast } from '../../components/Toast'
@@ -40,7 +41,7 @@ function whenLabel(when: string) {
   const s = when.replace('T', ' ')
   const date = s.slice(0, 10)
   const time = s.slice(11, 16)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = ymd(new Date())
   if (date === today) return time ? `今天 ${time}` : '今天'
   return time ? `${date.slice(5)} ${time}` : date.slice(5)
 }

@@ -443,6 +443,9 @@ export interface BackendPhotoOrder {
 export interface BackendEventOrder {
   id: string; orderNo: string; voucherCode: string; eventName: string
   slotTime: string; customerName: string; phone: string; cosName: string
+  /** 多天多时段汇总，如「01-01 9:30 / 01-02 14:00」 */
+  slotSummary?: string
+  lineCount?: number
   series: string; expectedShots: number; amountCents: number
     isMutual?: boolean; paidAt?: string; paidNotifiedAt?: string; payChannel?: string; status: string
   adminRemark: string; createdAt: string

@@ -32,3 +32,23 @@ export function ymd(d: Date): string {
 export function pad(n: number): string {
   return String(n).padStart(2, '0')
 }
+
+/** 逐日列出 [start, end] 之间的日期（YYYY-MM-DD，本地时区）
+ *
+ * 注意：不能用 toISOString().slice(0,10) —— 那会按 UTC 换算，
+ * 在东八区会把日期整体前移一天。这里用 setDate 逐日推进，日期取本地年月日。
+ */
+export function daysBetween(start: string, end: string, cap = 60): string[] {
+  const out: string[] = []
+  if (!start) return out
+  const last = end && end >= start ? end : start
+  const cur = new Date(start + 'T00:00:00')
+  const stop = new Date(last + 'T00:00:00')
+  let guard = 0
+  while (cur <= stop && guard < cap) {
+    out.push(ymd(cur))
+    cur.setDate(cur.getDate() + 1)
+    guard++
+  }
+  return out.length ? out : [start]
+}

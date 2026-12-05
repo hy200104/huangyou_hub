@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Camera, Download, Plus } from 'lucide-react'
 import PhotoQrCard from '../../components/PhotoQrCard'
+import { daysBetween } from '../../services/util'
 import {
   backendConfig, backendEvents, backendTrack2, toPhotoBooking,
   type BackendEventAdmin, backendPay } from '../../services/backend'
@@ -98,7 +99,8 @@ export default function PhotoEventAdmin() {
         .then((r) => {
           setEvRows(r.items.map((o) => ({
             id: o.id, orderNo: o.orderNo, voucherCode: o.voucherCode,
-            eventId: '', eventName: o.eventName, slotId: '', slotTime: o.slotTime,
+            eventId: '', eventName: o.eventName, slotId: '',
+            slotTime: (o.slotSummary && o.slotSummary.length > 0) ? o.slotSummary : o.slotTime,
             userId: '', contactName: o.customerName, phone: o.phone,
             cosName: o.cosName, series: o.series, expectedShots: o.expectedShots,
             isMutual: o.isMutual, paidAt: o.paidAt, paidNotifiedAt: o.paidNotifiedAt,
@@ -218,7 +220,7 @@ export default function PhotoEventAdmin() {
     { key: 'no', title: '订单号', render: (r) => <span className="code fs13">{r.orderNo}</span> },
     { key: 'cust', title: 'QQ / CN', render: (r) => <div>{r.contactName}<div className="muted fs12">CN {r.cosName}</div></div> },
     { key: 'show', title: '展会', render: (r) => r.eventName },
-    { key: 'slot', title: '拍摄时段', render: (r) => `${r.slotTime}（${r.expectedShots} 张）` },
+    { key: 'slot', title: '拍摄时段', render: (r) => `${r.slotTime}（共 ${r.expectedShots} 张）` },
     {
       key: 'amount', title: '金额', align: 'right', render: (r) => r.isMutual
         ? <span><b className="gold">¥0</b><span className="tag tag-gold" style={{ marginLeft: 6 }}>互勉</span></span>
@@ -505,15 +507,7 @@ export default function PhotoEventAdmin() {
                   </div>
 
                   {(() => {
-                    const days: string[] = []
-                    const start = ev.date
-                    const end = ev.endDate && ev.endDate >= start ? ev.endDate : start
-                    const d = new Date(start + 'T00:00:00')
-                    const last = new Date(end + 'T00:00:00')
-                    while (d <= last && days.length < 60) {
-                      days.push(d.toISOString().slice(0, 10))
-                      d.setDate(d.getDate() + 1)
-                    }
+                    const days = daysBetween(ev.date, ev.endDate ?? ev.date)
                     const cur = slotDay[ev.id] ?? days[0]
                     return (
                       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -600,7 +594,9 @@ export default function PhotoEventAdmin() {
                                 if (!confirm(`把 ${from.slice(5)} 的时段套用到其他所有天？已有安排的天不会覆盖`)) return
                                 try {
                                   const r = await backendEvents.copySlots(ev.id, from)
-                                  toast.push(`已新增 ${r.copied} 个时段`)
+                                  toast.push(r.copied > 0
+                                    ? `已新增 ${r.copied} 个时段`
+                                    : '其他天已经有相同的时段，没有新增')
                                   loadShows()
                                 } catch (e) {
                                   toast.push((e as Error).message, 'err')

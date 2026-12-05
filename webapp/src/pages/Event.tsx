@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CalendarClock, CheckCircle2, MapPin, Ticket, Users } from 'lucide-react'
 import { backendTrack2, toEventShow } from '../services/backend'
+import { daysBetween } from '../services/util'
 import type { EventBooking, EventShow } from '../types'
 import PhotoPayCard from '../components/PhotoPayCard'
 import { Button, CardSkeletonGrid, Empty, Field, Input, Tag, Textarea } from '../components/ui'
@@ -28,18 +29,7 @@ export default function EventPage() {
     backendTrack2.events().then((r) => setList(r.map(toEventShow))).catch(() => setList([]))
   useEffect(() => { load() }, [])
 
-  const daysOf = (e: EventShow) => {
-    const start = e.date
-    const end = e.endDate && e.endDate >= start ? e.endDate : start
-    const out: string[] = []
-    const d = new Date(start + 'T00:00:00')
-    const last = new Date(end + 'T00:00:00')
-    while (d <= last && out.length < 60) {
-      out.push(d.toISOString().slice(0, 10))
-      d.setDate(d.getDate() + 1)
-    }
-    return out.length ? out : [start]
-  }
+  const daysOf = (e: EventShow) => daysBetween(e.date, e.endDate ?? e.date)
 
   const openEvent = (e: EventShow) => {
     setActive(e)

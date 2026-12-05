@@ -132,6 +132,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
             'slots': slots
                 .map((s) => {
                       'id': s['id'],
+                      'date': strOf(s['slot_date'] ?? e['event_date']),
                       'time': s['time_range'],
                       'total': intOf(s['total']),
                       'left': intOf(s['left_count']),
@@ -594,6 +595,18 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           'voucherCode': r['voucher_code'],
           'eventName': r['event_name'],
           'slotTime': r['time_range'],
+          // 多天多时段：把明细汇总给后台看
+          'slotSummary': db
+              .select(
+                'SELECT slot_date, time_range FROM event_order_item WHERE order_id=? '
+                'ORDER BY slot_date, time_range',
+                [r['id']],
+              )
+              .map((x) => '${strOf(x['slot_date']).length >= 10 ? strOf(x['slot_date']).substring(5) : strOf(x['slot_date'])} ${strOf(x['time_range'])}')
+              .join(' / '),
+          'lineCount': intOf(db.select(
+                'SELECT COUNT(*) AS c FROM event_order_item WHERE order_id=?', [r['id']],
+              ).first['c']),
           'customerName': r['customer_name'],
           'phone': r['phone'],
           'cosName': strOf(r['cos_name']),
