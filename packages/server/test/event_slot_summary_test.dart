@@ -54,7 +54,7 @@ void main() {
     final d = B(await r.readAsString())['data'];
     final row = (d['items'] as List).first as Map;
     expect(row['lineCount'], 2);
-    expect(row['slotSummary'], '01-01 9:30 / 01-02 14:00');
+    expect(row['slotSummary'], '01-01 9:30 · x（1 张） / 01-02 14:00 · x（2 张）');
     expect(row['expectedShots'], 3);
   });
 

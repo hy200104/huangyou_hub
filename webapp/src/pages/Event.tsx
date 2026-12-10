@@ -14,7 +14,8 @@ export default function EventPage() {
   const [list, setList] = useState<EventShow[] | null>(null)
   const [active, setActive] = useState<EventShow | null>(null)
   /** 已选时段：支持跨天多选 */
-  const [picked, setPicked] = useState<{ slotId: string; shots: number }[]>([])
+  /** 已选时段：每一天各自填角色与张数 */
+  const [picked, setPicked] = useState<{ slotId: string; series: string; shots: number }[]>([])
   /** 当前查看的日期 */
   const [day, setDay] = useState('')
   const [form, setForm] = useState({
@@ -53,8 +54,11 @@ export default function EventPage() {
     if (!form.cosName.trim()) e.cosName = '请填写 CN'
     if (!form.contactName.trim()) e.contactName = '请填写 QQ'
     if (!PHONE_RE.test(form.phone)) e.phone = '手机号格式不正确'
-    if (picked.some((p) => !Number.isFinite(p.shots) || p.shots < 1 || p.shots > 100)) {
-      e.shots = '每个时段的张数需在 1-100 之间'
+    if (picked.some((p) => !p.series.trim())) {
+      e.series = '请填写每一天的拍摄角色'
+    }
+    if (picked.some((p) => !Number.isInteger(p.shots) || p.shots < 1 || p.shots > 99)) {
+      e.shots = '拍摄张数需为 1-99 的整数'
     }
     setErrors(e)
     if (Object.keys(e).length) { toast.push('请检查表单', 'err'); return }
@@ -67,7 +71,9 @@ export default function EventPage() {
           cosName: form.cosName, series: form.series,
           remark: form.remark,
           mutual: form.mutual ? '1' : '',
-          items: picked.map((p) => ({ slotId: p.slotId, shots: p.shots })),
+          items: picked.map((p) => ({
+            slotId: p.slotId, series: p.series.trim(), shots: p.shots,
+          })),
         })
         setDone({
           id: r.id, orderNo: r.orderNo || '', voucherCode: r.voucherCode,
@@ -199,7 +205,7 @@ export default function EventPage() {
                         if (full) return
                         setPicked((prev) => on
                           ? prev.filter((p) => p.slotId !== s.id)
-                          : [...prev, { slotId: s.id, shots: 1 }])
+                          : [...prev, { slotId: s.id, series: '', shots: 4 }])
                       }}>
                       <div className="row-between">
                         <b>{s.time}</b>
@@ -223,21 +229,33 @@ export default function EventPage() {
                   {picked.map((p) => {
                     const s = active.slots.find((x) => x.id === p.slotId)
                     return (
-                      <div key={p.slotId} className="row-between" style={{ gap: 10, flexWrap: 'wrap' }}>
-                        <span className="fs13">
-                          {(s?.date ?? active.date).slice(5)}　{s?.time}
-                        </span>
-                        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                          <span className="muted fs12">张数</span>
-                          <div style={{ width: 72 }}>
-                            <Input type="number" value={String(p.shots)}
-                              onChange={(v) => setPicked((prev) => prev.map((x) =>
-                                x.slotId === p.slotId ? { ...x, shots: Number(v) || 0 } : x))} />
+                      <div key={p.slotId}
+                        style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                        <div className="row-between" style={{ gap: 10, flexWrap: 'wrap' }}>
+                          <span className="fs13">
+                            {(s?.date ?? active.date).slice(5)}　{s?.time}
+                          </span>
+                          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                            <span className="muted fs12">张数</span>
+                            <div style={{ width: 72 }}>
+                              <Input type="number" min={1} value={String(p.shots)}
+                                onChange={(v) => setPicked((prev) => prev.map((x) =>
+                                  x.slotId === p.slotId
+                                    ? { ...x, shots: v.trim() === '' ? 0 : Number(v) } : x))} />
+                            </div>
+                            <button className="btn btn-sm btn-ghost"
+                              onClick={() => setPicked((prev) => prev.filter((x) => x.slotId !== p.slotId))}>
+                              移除
+                            </button>
                           </div>
-                          <button className="btn btn-sm btn-ghost"
-                            onClick={() => setPicked((prev) => prev.filter((x) => x.slotId !== p.slotId))}>
-                            移除
-                          </button>
+                        </div>
+                        <div className="mt8">
+                          <Field label="角色" required>
+                            <Input value={p.series}
+                              onChange={(v) => setPicked((prev) => prev.map((x) =>
+                                x.slotId === p.slotId ? { ...x, series: v } : x))}
+                              placeholder="这一天的拍摄角色" />
+                          </Field>
                         </div>
                       </div>
                     )
@@ -252,10 +270,7 @@ export default function EventPage() {
                 <Input value={form.cosName} error={!!errors.cosName}
                   onChange={(v) => setForm({ ...form, cosName: v })} placeholder="你的 CN" />
               </Field>
-              <Field label="角色">
-                <Input value={form.series} onChange={(v) => setForm({ ...form, series: v })}
-                  placeholder="如：雷电将军" />
-              </Field>
+              <div />
               <Field label="QQ" required error={errors.contactName}>
                 <Input value={form.contactName} error={!!errors.contactName}
                   onChange={(v) => setForm({ ...form, contactName: v })} />
@@ -265,6 +280,7 @@ export default function EventPage() {
                   onChange={(v) => setForm({ ...form, phone: v })} placeholder="11 位手机号" />
               </Field>
             </div>
+            {errors.series && <div className="note danger mb12">{errors.series}</div>}
             {errors.shots && <div className="note danger mb12">{errors.shots}</div>}
             <Field label="备注">
               <Textarea value={form.remark} maxLength={200}

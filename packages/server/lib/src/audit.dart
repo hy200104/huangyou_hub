@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import 'ua.dart';
 import 'dart:io';
 
 import 'package:shelf/shelf.dart';
@@ -18,13 +20,18 @@ void writeAudit(
   Object? after,
   String terminal = 'web',
   DateTime? at,
+  /// 登录类日志的设备信息（设备名 / 操作系统 / 机型），解析不出传「未知」
+  String? device,
+  String? os,
+  String? model,
 }) {
   try {
     final ts = (at ?? DateTime.now()).toIso8601String().replaceFirst('T', ' ').substring(0, 19);
     db.execute(
       'INSERT INTO audit_log (id, store_id, operator_id, action, entity_type, '
-      'entity_id, before_json, after_json, terminal, created_at) '
-      'VALUES (?,?,?,?,?,?,?,?,?,?)',
+      'entity_id, before_json, after_json, terminal, created_at, '
+      'device_name, os_name, device_model) '
+      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         'au${DateTime.now().microsecondsSinceEpoch}',
         storeId,
@@ -36,6 +43,9 @@ void writeAudit(
         after == null ? null : jsonEncode(after),
         terminal,
         ts,
+        device ?? '未知',
+        os ?? '未知',
+        model ?? '未知',
       ],
     );
   } catch (e) {
@@ -139,13 +149,17 @@ Future<Response> auditMutation(
     final staffId = res.headers['set-cookie'] == null
         ? null
         : (sessions ?? SessionStore(db)).validate(res.headers['set-cookie']!.split(';').first.split('=').last);
+    final ua = parseUserAgent(req.headers['user-agent']);
     writeAudit(db,
         storeId: storeId,
         operatorId: staffId,
         action: 'auth.login',
         entityType: 'staff',
         entityId: staffId ?? '-',
-        after: {'path': path});
+        after: {'path': path},
+        device: ua.device,
+        os: ua.os,
+        model: ua.model);
     return res;
   }
 

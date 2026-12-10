@@ -29,12 +29,14 @@ void main() {
           headers: {if (cookie != null) 'cookie': cookie})));
 
   Future<void> configure({required bool on, String secret = 'sec-123',
-    String siteKey = '1x00000000000000000000AA'}) async {
+    String siteKey = '1x00000000000000000000AA', String? gate}) async {
+    // 闸门开启后，管理接口本身也要求闸门票据，这里一并带上
+    final ck = gate == null ? admin : '$admin; $gate';
     await post('/api/v1/admin/config', {
       'turnstileEnabled': on ? '1' : '0',
       'turnstileSiteKey': siteKey,
       'turnstileSecret': secret,
-    }, cookie: admin);
+    }, cookie: ck);
   }
 
   setUp(() async {
@@ -107,7 +109,7 @@ void main() {
     await configure(on: true);
     final r = await post('/api/v1/gate/verify', {'token': 'good-token'});
     final cookie = r.headers['set-cookie']!.split(';').first;
-    await configure(on: true, secret: 'another-secret');
+    await configure(on: true, secret: 'another-secret', gate: cookie);
     final s = await status(cookie: cookie);
     expect(s['passed'], false, reason: '换密钥必须让旧票作废');
   });
@@ -123,15 +125,44 @@ void main() {
     db.execute("INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, "
         "expiry_months, active, sort_no, created_at) VALUES ('gp','store-1','套餐',30000,3,12,1,1,"
         "'2025-03-01 10:00:00')");
-    final r = await post('/api/v1/public/recharge-order',
+    final v = await post('/api/v1/gate/verify', {'token': 'good-token'});
+    final gate = v.headers['set-cookie']!.split(';').first;
+    // 未验证：连公开下单也拦（全站强制）
+    final blocked = await post('/api/v1/public/recharge-order',
         {'planId': 'gp', 'phone': '13800000009'});
+    expect(blocked.statusCode, 401);
+    // 验证后：公开下单不再要求二次验证
+    final r = await post('/api/v1/public/recharge-order',
+        {'planId': 'gp', 'phone': '13800000009'}, cookie: gate);
     expect(r.statusCode, 200, reason: await r.readAsString());
   });
 
   test('票据有效期可配', () async {
-    await configure(on: true);
+    // 闸门开启后，改配置本身也要带票据：先在关闸状态下改，再开闸验证
     await post('/api/v1/admin/config', {'gatePassHours': '48'}, cookie: admin);
+    await configure(on: true);
     final s = await status();
     expect(s['passHours'], 48);
+  });
+
+  test('闸门开启后业务接口与页面都被拦截', () async {
+    await configure(on: true);
+    // 业务 API：统一 401 JSON，不给业务数据
+    final api = await post('/api/v1/public/recharge-order',
+        {'planId': 'x', 'phone': '13800000009'});
+    expect(api.statusCode, 401);
+    expect(B(await api.readAsString())['error']['code'], 'gate_required');
+    // 页面：返回自包含验证页，而不是站点内容
+    final page = await get('/admin');
+    expect(page.statusCode, 200);
+    final html = await page.readAsString();
+    expect(html.contains('人机验证'), true);
+    expect(html.contains('<div id="root">'), false, reason: '未验证不得加载 SPA');
+    // 通过验证后放行
+    final v = await post('/api/v1/gate/verify', {'token': 'good-token'});
+    final gate = v.headers['set-cookie']!.split(';').first;
+    final ok = await post('/api/v1/public/recharge-order',
+        {'planId': 'x', 'phone': '13800000009'}, cookie: gate);
+    expect(ok.statusCode, isNot(401));
   });
 }

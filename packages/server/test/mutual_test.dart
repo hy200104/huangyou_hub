@@ -82,7 +82,7 @@ void main() {
     db.execute('UPDATE show_event SET price_per_shot_cents=0 WHERE id=?', ['ev-test']);
     final r = await post('/api/v1/track2/event-orders', {
       'slotId': slot, 'customerName': '互勉君', 'phone': '13800000003',
-      'cosName': 'CN3', 'series': '', 'expectedShots': '5', 'mutual': '1',
+      'cosName': 'CN3', 'series': '角色', 'expectedShots': '5', 'mutual': '1',
     });
     expect(r.statusCode, 200, reason: await r.readAsString());
   });
@@ -92,7 +92,7 @@ void main() {
     db.execute('UPDATE show_event SET price_per_shot_cents=0 WHERE id=?', ['ev-test']);
     final r = await post('/api/v1/track2/event-orders', {
       'slotId': slot, 'customerName': '张三', 'phone': '13800000004',
-      'cosName': 'CN', 'series': '', 'expectedShots': '5',
+      'cosName': 'CN', 'series': '角色', 'expectedShots': '5',
     });
     expect(r.statusCode, 409);
   });
@@ -101,7 +101,7 @@ void main() {
     final slot = seedSlot();
     await post('/api/v1/track2/event-orders', {
       'slotId': slot, 'customerName': '互勉君', 'phone': '13800000005',
-      'cosName': 'CN5', 'series': '', 'expectedShots': '4', 'mutual': '1',
+      'cosName': 'CN5', 'series': '角色', 'expectedShots': '4', 'mutual': '1',
     });
     final d = body(await (await get('/api/v1/track2/event-orders')).readAsString())['data'];
     expect((d['items'] as List).first['isMutual'], true);

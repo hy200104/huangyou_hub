@@ -7,6 +7,7 @@ import 'package:studio_domain/studio_domain.dart';
 import '../../core/app_context.dart';
 import '../../core/http.dart';
 import '../../src/audit.dart';
+import '../../src/ua.dart';
 import '../../src/auth.dart';
 import 'times_hold.dart';
 
@@ -59,6 +60,7 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     // 登录失败审计 + 连续失败锁定（以前错了不留痕，可以无限试）
     final loginIp = req.headers['cf-connecting-ip'] ??
         (req.headers['x-forwarded-for']?.split(',').first.trim()) ?? 'unknown';
+    final failUa = parseUserAgent(req.headers['user-agent']);
     void auditFail(String account, String reason) => writeAudit(db,
           storeId: storeId,
           operatorId: null,
@@ -66,7 +68,10 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
           entityType: 'staff',
           entityId: account.isEmpty ? '-' : account,
           after: {'reason': reason, 'ip': loginIp},
-          terminal: 'web');
+          terminal: 'web',
+          device: failUa.device,
+          os: failUa.os,
+          model: failUa.model);
     // 中文输入法常把数字打成全角，账号统一归一化成半角再去空格
     final loginName = normalizeLoginName(f['loginName'] ?? '');
     final pw = f['password'] ?? '';
@@ -365,6 +370,13 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
                   'status': r['status'],
                   'timesBalance': _int(r['times']),
                   'nearestExpiry': r['nearest'],
+                  // 注册通道：track2=场照/正片，studio=预约影棚，其余=未知
+                  'source': (r['source'] ?? '').toString().isEmpty ? null : r['source'],
+                  'sourceLabel': switch ((r['source'] ?? '').toString()) {
+                    'track2' => '场照/正片',
+                    'studio' => '预约影棚',
+                    _ => '未知',
+                  },
                   'createdAt': r['created_at'],
                 })
             .toList(),

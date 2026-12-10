@@ -186,6 +186,9 @@ export interface BackendMember {
   status: 'normal' | 'frozen' | 'closed'
   timesBalance: number
   nearestExpiry: string | null
+  /** 注册通道：track2=场照/正片，studio=预约影棚，null=未知 */
+  source?: string | null
+  sourceLabel?: string
   createdAt: string
 }
 
@@ -332,7 +335,7 @@ export const backendMembers = {
 }
 
 /** 后端会员 → 前端 User 形状（余额字段置 0，用 timesBalance 表达） */
-export function toUser(m: BackendMember): User & { timesBalance: number } {
+export function toUser(m: BackendMember): User & { timesBalance: number; sourceLabel: string } {
   return {
     id: m.id,
     nickname: m.name,
@@ -343,6 +346,7 @@ export function toUser(m: BackendMember): User & { timesBalance: number } {
     status: m.status === 'closed' ? 'disabled' : 'active',
     createdAt: m.createdAt,
     timesBalance: m.timesBalance,
+    sourceLabel: m.sourceLabel ?? '未知',
   }
 }
 
@@ -467,8 +471,8 @@ export const backendTrack2 = {
   createEventOrder: (f: {
     customerName: string; phone: string; cosName: string; series: string
     remark: string; mutual?: string
-    /** 多天多时段：每个选中项一行 */
-    items: { slotId: string; shots: number }[]
+    /** 多天多时段：每个选中项一行，角色按天各自填写 */
+    items: { slotId: string; series: string; shots: number }[]
   }) =>
     post<{
       id: string; orderNo: string; voucherCode: string
@@ -761,6 +765,8 @@ export const backendOps = {
       items: {
         id: string; action: string; entityType: string; entityId: string
         staffName: string; before: string | null; after: string | null; createdAt: string
+        deviceName: string; osName: string; deviceModel: string
+        objectLabel: string; detailText: string
       }[]
     }>(`/api/v1/admin/audit?${p}`)
   },

@@ -13,6 +13,7 @@ import '../modules/registry.dart';
 import '../modules/webapp_module.dart';
 import 'audit.dart';
 import 'auth.dart';
+import 'gate.dart';
 import 'views.dart';
 
 /// 应用外壳（Shell）
@@ -255,6 +256,28 @@ Handler buildApp({
     if (!authEnabled) return dispatch(req);
 
     final path = '/${req.url.path}';
+
+    // ================= 全站人机验证闸门 =================
+    // 未通过验证前：只放行验证页、验证接口、健康检查与必要静态资源；
+    // API 返回统一 401 JSON，页面返回自包含验证页（不加载 SPA，避免绕过）。
+    if (gateRequired(db) && !gateExemptPath(path) && !gatePassed(db, req)) {
+      if (path.startsWith('/api/')) {
+        return Response(401,
+            body: jsonEncode({
+              'ok': false,
+              'error': {'code': 'gate_required', 'message': '请先完成人机验证'},
+            }),
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'cache-control': 'no-store',
+            });
+      }
+      return gatePageHtml(siteKey: gateSiteKey(db), next: '${path}${req.url.hasQuery ? '?${req.url.query}' : ''}');
+    }
+    // 已通过验证的人再访问验证页 → 回首页
+    if (gateRequired(db) && path == '/gate' && gatePassed(db, req)) {
+      return Response.found('/');
+    }
 
     // SPA 模式：除 API 与顾客公开页外，全部交给 React（含已下线的旧后台路径）。
     // 真正的鉴权由 /api/v1 返回 401 决定（前端已做统一处理）。

@@ -118,7 +118,8 @@ void main() {
       ).first['id'] as String;
 
       await post('/api/v1/track2/event-orders',
-          {'slotId': slotId, 'customerName': 'A', 'phone': '13700003333', 'expectedShots': '2'},
+          {'slotId': slotId, 'customerName': 'A', 'phone': '13700003333',
+           'series': '角色', 'expectedShots': '2'},
           auth: false);
       // 两单可能同秒创建，按客户名取，别靠时间排序
       final first = db.select(
@@ -130,7 +131,8 @@ void main() {
           {'id': id, 'name': '改价展会', 'date': '2025-09-20', 'pricePerShot': '50'});
       db.execute('UPDATE show_slot SET left_count=1 WHERE id=?', [slotId]);
       final r2 = await post('/api/v1/track2/event-orders',
-          {'slotId': slotId, 'customerName': 'B', 'phone': '13700004444', 'expectedShots': '2'},
+          {'slotId': slotId, 'customerName': 'B', 'phone': '13700004444',
+           'series': '角色', 'expectedShots': '2'},
           auth: false);
       expect(r2.statusCode, 200, reason: '第二单失败：${await r2.readAsString()}');
       final second = db.select(
@@ -197,6 +199,7 @@ void main() {
 
     test('有订单的展会不能删', () async {
       await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': 'ev1s1', 'customerName': '苏禾', 'phone': '13700003333',
       }, auth: false);
       final r = await post('/api/v1/admin/events/ev1/delete', {});
@@ -260,6 +263,7 @@ void main() {
       ).first['id'] as String;
 
       await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': slot, 'customerName': '苏禾', 'phone': '13700003333',
       }, auth: false);
 
@@ -268,6 +272,7 @@ void main() {
 
       // 第二个订单应被拒绝
       final r = await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': slot, 'customerName': '第二个', 'phone': '13700004444',
       }, auth: false);
       expect(r.statusCode, 409);
@@ -327,6 +332,7 @@ void main() {
 
     test('有订单的时段不能删', () async {
       await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': 'ev1s1', 'customerName': '苏禾', 'phone': '13700003333',
       }, auth: false);
       final r = await post('/api/v1/admin/slots/ev1s1/delete', {});

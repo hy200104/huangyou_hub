@@ -14,7 +14,9 @@ import { BatchBar } from '../../components/BatchBar'
 
 export default function UserAdmin() {
   const toast = useToast()
-  const [rows, setRows] = useState<(User & { timesBalance?: number })[] | null>(null)
+  const [rows, setRows] = useState<
+    (User & { timesBalance?: number; sourceLabel?: string })[] | null
+  >(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
@@ -58,7 +60,7 @@ export default function UserAdmin() {
     )
   }
 
-  const columns: Column<User & { timesBalance?: number }>[] = [
+  const columns: Column<User & { timesBalance?: number; sourceLabel?: string }>[] = [
     { key: 'id', title: '用户 ID', render: (u) => <span className="code fs12">{u.id.slice(0, 10)}…</span> },
     { key: 'name', title: '昵称', render: (u) => <b>{u.nickname}</b> },
     { key: 'phone', title: '手机号', render: (u) => u.phone },
@@ -66,6 +68,7 @@ export default function UserAdmin() {
       key: 'times', title: '剩余次数', align: 'right',
       render: (u) => <b className="gold">{u.timesBalance ?? 0} 次</b>,
     },
+    { key: 'source', title: '注册通道/会员身份', render: (u) => u.sourceLabel || '未知' },
     { key: 'status', title: '状态', render: (u) => <StatusTag status={u.status} /> },
     { key: 'created', title: '注册时间', render: (u) => u.createdAt.slice(0, 10) },
     {

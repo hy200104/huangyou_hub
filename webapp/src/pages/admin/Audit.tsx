@@ -13,6 +13,11 @@ interface Row {
   before: string | null
   after: string | null
   createdAt: string
+  deviceName: string
+  osName: string
+  deviceModel: string
+  objectLabel: string
+  detailText: string
 }
 
 const ACTION_TEXT: Record<string, string> = {
@@ -61,15 +66,22 @@ export default function Audit() {
       render: (r) => <Tag tone={TONE[r.action] ?? 'default'}>{ACTION_TEXT[r.action] ?? r.action}</Tag>,
     },
     { key: 'staff', title: '操作人', render: (r) => r.staffName },
-    { key: 'entity', title: '对象', render: (r) => <span className="code fs12">{r.entityType} · {r.entityId.slice(0, 8)}…</span> },
+    // 对象与详情由后端统一转成中文业务描述（历史日志同样转换）
+    { key: 'entity', title: '对象', render: (r) => <b>{r.objectLabel || '未知对象'}</b> },
     {
       key: 'detail', title: '详情',
       render: (r) => (
-        <span className="muted fs12" style={{ display: 'block', maxWidth: 380, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {r.after ?? r.before ?? '—'}
+        <span className="muted fs12" style={{
+          display: 'block', maxWidth: 420, overflow: 'hidden',
+          textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        }} title={r.detailText || ''}>
+          {r.detailText || '未知操作'}
         </span>
       ),
     },
+    { key: 'device', title: '设备', render: (r) => r.deviceName || '未知' },
+    { key: 'os', title: '操作系统', render: (r) => r.osName || '未知' },
+    { key: 'model', title: '机型', render: (r) => r.deviceModel || '未知' },
     { key: 'time', title: '时间', render: (r) => r.createdAt.slice(0, 19).replace('T', ' ') },
   ]
 

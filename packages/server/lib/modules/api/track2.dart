@@ -251,7 +251,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         after: {'orderNo': no, 'amountCents': amount, 'hours': hours, 'source': 'web'},
         terminal: 'web');
     // 任何下单的手机号都自动获得会员身份与取件码
-    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now());
+    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now(), source: 'track2');
     return _ok({
       'id': id, 'orderNo': no, 'amountCents': amount,
       'hours': hours, 'unitPriceCents': unitCents, 'status': 'pending',
@@ -440,7 +440,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
 
     // 一次下单可含多天多个时段：items=[{"slotId":"..","shots":1}, ...]
     // 兼容旧参数：只传 slotId + expectedShots 时视为单条
-    final want = <({String slotId, int shots})>[];
+    // 每条：时段 + 该天角色 + 张数（1-99 的整数，缺省 4）
+    final want = <({String slotId, String series, int shots})>[];
+    final topSeries = (f['series'] ?? '').trim();
     final rawItems = (f['items'] ?? '').trim();
     if (rawItems.isNotEmpty) {
       List<dynamic> parsed;
@@ -452,28 +454,45 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       for (final e in parsed) {
         if (e is! Map) return _fail('bad_items', '提交内容格式不正确');
         final sid = (e['slotId'] ?? '').toString().trim();
-        final sh = int.tryParse('${e['shots'] ?? ''}') ?? 0;
+        final series = (e['series'] ?? topSeries).toString().trim();
+        final rawShots = e['shots'];
+        final sh = rawShots == null || '${rawShots}'.trim().isEmpty
+            ? 4
+            : int.tryParse('${rawShots}'.trim());
         if (sid.isEmpty) return _fail('bad_items', '缺少时段');
-        want.add((slotId: sid, shots: sh));
+        if (series.isEmpty) return _fail('bad_series', '请填写每天的拍摄角色');
+        if (sh == null || sh < 1 || sh > 99) {
+          return _fail('bad_shots', '拍摄张数需为 1-99 的整数');
+        }
+        want.add((slotId: sid, series: series, shots: sh));
       }
     } else {
       final sid = (f['slotId'] ?? '').trim();
       if (sid.isEmpty) return _fail('bad_items', '请选择拍摄时段');
-      want.add((slotId: sid, shots: int.tryParse(f['expectedShots'] ?? '') ?? 4));
+      if (topSeries.isEmpty) return _fail('bad_series', '请填写拍摄角色');
+      final rawShots = (f['expectedShots'] ?? '').trim();
+      final sh = rawShots.isEmpty ? 4 : int.tryParse(rawShots);
+      if (sh == null || sh < 1 || sh > 99) {
+        return _fail('bad_shots', '拍摄张数需为 1-99 的整数');
+      }
+      want.add((slotId: sid, series: topSeries, shots: sh));
     }
     if (want.isEmpty) return _fail('bad_items', '请至少选择一个时段');
     if (want.length > 20) return _fail('too_many_items', '一次最多选择 20 个时段');
     final seen = <String>{};
     for (final it in want) {
       if (!seen.add(it.slotId)) return _fail('dup_slot', '同一个时段只能选一次');
-      if (it.shots <= 0) return _fail('bad_shots', '张数必须大于 0');
+      if (it.series.trim().isEmpty) return _fail('bad_series', '请填写每天的拍摄角色');
+      if (it.shots < 1 || it.shots > 99) {
+        return _fail('bad_shots', '拍摄张数需为 1-99 的整数');
+      }
     }
 
     final mutual = (f['mutual'] ?? '') == '1' || (f['mutual'] ?? '').toLowerCase() == 'true';
 
     String? eventId;
     var unitPrice = 0;
-    final lines = <({String slotId, String date, String time, int shots, int cents})>[];
+    final lines = <({String slotId, String series, String date, String time, int shots, int cents})>[];
     for (final it in want) {
       final s = db.select('SELECT * FROM show_slot WHERE id=?', [it.slotId]);
       if (s.isEmpty) return _fail('not_found', '时段不存在', status: 404);
@@ -494,6 +513,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       final cents = mutual ? 0 : unitPrice * it.shots;
       lines.add((
         slotId: it.slotId,
+        series: it.series,
         date: strOf(s.first['slot_date']),
         time: strOf(s.first['time_range']),
         shots: it.shots,
@@ -528,7 +548,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [
           id, eventOrderNo, code, storeId, eventId, lines.first.slotId,
-          name, phone, f['cosName'], f['series'], totalShots, f['remark'],
+          name, phone, f['cosName'], lines.first.series, totalShots, f['remark'],
           totalCents, mutual ? 1 : 0, 'pending', _now(), _now(),
         ],
       );
@@ -537,8 +557,9 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
         seq++;
         db.execute(
           'INSERT INTO event_order_item (id, order_id, slot_id, slot_date, time_range, '
-          'expected_shots, amount_cents, created_at) VALUES (?,?,?,?,?,?,?,?)',
-          ['eoi${id}-${seq}', id, l.slotId, l.date, l.time, l.shots, l.cents, _now()],
+          'series, expected_shots, amount_cents, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+          ['eoi${id}-${seq}', id, l.slotId, l.date, l.time, l.series, l.shots, l.cents,
+           _now()],
         );
       }
       db.execute('COMMIT');
@@ -547,7 +568,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('create_failed', '$e', status: 500);
     }
 
-    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now());
+    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now(), source: 'track2');
     return _ok({
       'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
       'amountCents': totalCents, 'status': 'pending', 'isMutual': mutual,
@@ -556,7 +577,7 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       'lines': lines
           .map((l) => {
                 'slotId': l.slotId, 'date': l.date, 'time': l.time,
-                'shots': l.shots, 'amountCents': l.cents,
+                'series': l.series, 'shots': l.shots, 'amountCents': l.cents,
               })
           .toList(),
       'pickupCode': mem.pin, 'isNewMember': mem.isNew,
@@ -598,11 +619,18 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
           // 多天多时段：把明细汇总给后台看
           'slotSummary': db
               .select(
-                'SELECT slot_date, time_range FROM event_order_item WHERE order_id=? '
-                'ORDER BY slot_date, time_range',
+                'SELECT slot_date, time_range, series, expected_shots '
+                'FROM event_order_item WHERE order_id=? ORDER BY slot_date, time_range',
                 [r['id']],
               )
-              .map((x) => '${strOf(x['slot_date']).length >= 10 ? strOf(x['slot_date']).substring(5) : strOf(x['slot_date'])} ${strOf(x['time_range'])}')
+              .map((x) {
+                final d = strOf(x['slot_date']);
+                final ds = d.length >= 10 ? d.substring(5) : d;
+                final se = strOf(x['series']);
+                return '$ds ${strOf(x['time_range'])}'
+                    '${se.isEmpty ? '' : ' · $se'}'
+                    '（${intOf(x['expected_shots'])} 张）';
+              })
               .join(' / '),
           'lineCount': intOf(db.select(
                 'SELECT COUNT(*) AS c FROM event_order_item WHERE order_id=?', [r['id']],

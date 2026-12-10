@@ -16,6 +16,32 @@ import { useSelection } from '../../components/useSelection'
 import { BatchBar } from '../../components/BatchBar'
 import { csvDownload } from '../../services/util'
 
+/** 操作按钮：文字统一用同一种颜色，靠背景色区分功能 */
+function OpBtn({ tone, label, onClick }: {
+  tone: 'detail' | 'ok' | 'danger'
+  label: string
+  onClick: () => void | Promise<void>
+}) {
+  const bg = tone === 'detail'
+    ? 'rgba(91,155,255,.16)'
+    : tone === 'ok' ? 'rgba(63,207,142,.16)' : 'rgba(255,107,91,.16)'
+  const bd = tone === 'detail'
+    ? 'rgba(91,155,255,.45)'
+    : tone === 'ok' ? 'rgba(63,207,142,.45)' : 'rgba(255,107,91,.45)'
+  return (
+    <button
+      type="button"
+      onClick={() => { void onClick() }}
+      style={{
+        padding: '5px 11px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.4,
+        background: bg, border: '1px solid ' + bd,
+        color: 'var(--text)', cursor: 'pointer', whiteSpace: 'nowrap',
+      }}>
+      {label}
+    </button>
+  )
+}
+
 const PHOTO_STATUS = [
   { value: '', label: '全部状态' },
   { value: 'pending', label: '待确认' },
@@ -116,6 +142,19 @@ export default function PhotoEventAdmin() {
 
   const [evList, setEvList] = useState<BackendEventAdmin[] | null>(null)
   const [evEdit, setEvEdit] = useState<Partial<BackendEventAdmin> | null>(null)
+  /** 退款：从详情弹窗发起，避免操作列按钮超过「详情/完成/取消」三个 */
+  const refundOrder = async (kind: 'photo' | 'event', id: string, amount: number) => {
+    if (!window.confirm(`确认退款 ¥${amount}？订单会同时取消。`)) return
+    try {
+      const intents = await backendPay.intents()
+      const it = intents.find((x) => x.orderId === id && x.status === 'paid')
+      if (!it) { toast.push('找不到支付记录，请到商户平台手动退款', 'err'); return }
+      const res = await backendPay.refund(it.outTradeNo, '后台退款')
+      toast.push(`已退款 ¥${(res.refundCents / 100).toFixed(2)}`)
+      if (kind === 'photo') { loadPhoto(); setPDetail(null) } else { loadEvents(); setEDetail(null) }
+    } catch (e) { toast.push((e as Error).message, 'err') }
+  }
+
   const [slotEdit, setSlotEdit] = useState<{
     eventId: string; slotId?: string; time: string; total: string; date?: string
   } | null>(null)
@@ -179,37 +218,45 @@ export default function PhotoEventAdmin() {
     {
       key: 'op', title: '操作', render: (r) => (
         <div className="actions">
-          <Button size="xs" variant="ghost" onClick={() => { setPDetail(r); setPRemark(r.adminRemark) }}>详情</Button>
-          {!r.paidAt && r.status !== 'cancelled' && (
-            <Button size="xs" onClick={async () => {
-              try {
-                await backendTrack2.collectPhoto(r.id, 'wechat')
-                toast.push('已确认收款')
-                loadPhoto()
-              } catch (e) { toast.push((e as Error).message, 'err') }
-            }}>确认收款</Button>
-          )}
-          {!!r.paidAt && r.status !== 'cancelled' && (
-            <Button size="xs" variant="ghost" onClick={async () => {
-              if (!window.confirm(`确认退款 ¥${r.amount}？订单会同时取消。`)) return
-              try {
-                const intents = await backendPay.intents()
-                const it = intents.find((x) => x.orderId === r.id && x.status === 'paid')
-                if (!it) { toast.push('找不到支付记录，请到商户平台手动退款', 'err'); return }
-                const res = await backendPay.refund(it.outTradeNo, '后台退款')
-                toast.push(`已退款 ¥${(res.refundCents / 100).toFixed(2)}`)
-                loadPhoto()
-              } catch (e) { toast.push((e as Error).message, 'err') }
-            }}>退款</Button>
-          )}
+          <OpBtn tone="detail" label="详情"
+            onClick={() => { setPDetail(r); setPRemark(r.adminRemark) }} />
           {r.status === 'pending' && (
-            <Button size="xs" onClick={async () => { await backendTrack2.setPhotoStatus(r.id, 'scheduled'); toast.push('已排期'); loadPhoto() }}>排期</Button>
+            <>
+              <OpBtn tone="ok" label="确认" onClick={async () => {
+                try {
+                  await backendTrack2.setPhotoStatus(r.id, 'scheduled')
+                  toast.push('已确认')
+                  loadPhoto()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+              <OpBtn tone="danger" label="取消" onClick={async () => {
+                if (!window.confirm('确认取消这单？')) return
+                try {
+                  await backendTrack2.setPhotoStatus(r.id, 'cancelled')
+                  toast.push('已取消')
+                  loadPhoto()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+            </>
           )}
           {r.status === 'scheduled' && (
-            <Button size="xs" onClick={async () => { await backendTrack2.setPhotoStatus(r.id, 'completed'); toast.push('已完成'); loadPhoto() }}>完成</Button>
-          )}
-          {r.status !== 'cancelled' && r.status !== 'completed' && (
-            <Button size="xs" variant="danger" onClick={async () => { await backendTrack2.setPhotoStatus(r.id, 'cancelled'); toast.push('已取消'); loadPhoto() }}>取消</Button>
+            <>
+              <OpBtn tone="ok" label="完成" onClick={async () => {
+                try {
+                  await backendTrack2.setPhotoStatus(r.id, 'completed')
+                  toast.push('已完成')
+                  loadPhoto()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+              <OpBtn tone="danger" label="取消" onClick={async () => {
+                if (!window.confirm('确认取消这单？')) return
+                try {
+                  await backendTrack2.setPhotoStatus(r.id, 'cancelled')
+                  toast.push('已取消')
+                  loadPhoto()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+            </>
           )}
         </div>
       ),
@@ -235,37 +282,49 @@ export default function PhotoEventAdmin() {
     {
       key: 'op', title: '操作', render: (r) => (
         <div className="actions">
-          <Button size="xs" variant="ghost" onClick={() => { setEDetail(r); setERemark(r.adminRemark) }}>详情</Button>
-          {!r.paidAt && r.status !== 'cancelled' && (
-            <Button size="xs" onClick={async () => {
-              try {
-                await backendTrack2.collectEvent(r.id, 'wechat')
-                toast.push(r.isMutual ? '互勉订单已确认' : '已确认收款')
-                loadEvents()
-              } catch (e) { toast.push((e as Error).message, 'err') }
-            }}>{r.isMutual ? '确认互勉' : '确认收款'}</Button>
-          )}
-          {!!r.paidAt && r.status !== 'cancelled' && (
-            <Button size="xs" variant="ghost" onClick={async () => {
-              if (!window.confirm(`确认退款 ¥${r.amount}？订单会同时取消，场照名额自动归还。`)) return
-              try {
-                const intents = await backendPay.intents()
-                const it = intents.find((x) => x.orderId === r.id && x.status === 'paid')
-                if (!it) { toast.push('找不到这单的支付记录，请到商户平台手动退款', 'err'); return }
-                const res = await backendPay.refund(it.outTradeNo, '后台退款')
-                toast.push(`已退款 ¥${(res.refundCents / 100).toFixed(2)}`)
-                loadEvents()
-              } catch (e) { toast.push((e as Error).message, 'err') }
-            }}>退款</Button>
-          )}
+          <OpBtn tone="detail" label="详情"
+            onClick={() => { setEDetail(r); setERemark(r.adminRemark) }} />
           {r.status === 'pending' && (
-            <Button size="xs" onClick={async () => { await backendTrack2.setEventStatus(r.id, 'confirmed'); toast.push('已确认'); loadEvents() }}>确认</Button>
+            <>
+              <OpBtn tone="ok" label={r.isMutual ? '确认互勉' : '确认'} onClick={async () => {
+                try {
+                  if (r.isMutual) {
+                    await backendTrack2.setEventStatus(r.id, 'confirmed')
+                  } else {
+                    await backendTrack2.collectEvent(r.id, 'wechat')
+                  }
+                  toast.push(r.isMutual ? '已确认互勉' : '已确认并记账')
+                  loadEvents()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+              <OpBtn tone="danger" label="取消" onClick={async () => {
+                if (!window.confirm('确认取消这单？场照名额会自动归还。')) return
+                try {
+                  await backendTrack2.setEventStatus(r.id, 'cancelled')
+                  toast.push('已取消')
+                  loadEvents()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+            </>
           )}
           {r.status === 'confirmed' && (
-            <Button size="xs" onClick={async () => { await backendTrack2.setEventStatus(r.id, 'completed'); toast.push('已完成'); loadEvents() }}>完成</Button>
-          )}
-          {r.status !== 'cancelled' && r.status !== 'completed' && (
-            <Button size="xs" variant="danger" onClick={async () => { await backendTrack2.setEventStatus(r.id, 'cancelled'); toast.push('已取消'); loadEvents() }}>取消</Button>
+            <>
+              <OpBtn tone="ok" label="完成" onClick={async () => {
+                try {
+                  await backendTrack2.setEventStatus(r.id, 'completed')
+                  toast.push('已完成')
+                  loadEvents()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+              <OpBtn tone="danger" label="取消" onClick={async () => {
+                if (!window.confirm('确认取消这单？场照名额会自动归还。')) return
+                try {
+                  await backendTrack2.setEventStatus(r.id, 'cancelled')
+                  toast.push('已取消')
+                  loadEvents()
+                } catch (e) { toast.push((e as Error).message, 'err') }
+              }} />
+            </>
           )}
         </div>
       ),
@@ -763,6 +822,11 @@ export default function PhotoEventAdmin() {
       <Modal open={!!pDetail} title="正片预约详情" onClose={() => setPDetail(null)}
         footer={<>
           <Button variant="ghost" onClick={() => setPDetail(null)}>关闭</Button>
+          {pDetail && !!pDetail.paidAt && pDetail.status !== 'cancelled' && (
+            <Button variant="danger" onClick={() => refundOrder('photo', pDetail.id, pDetail.amount)}>
+              退款
+            </Button>
+          )}
           <Button onClick={async () => {
             if (!pDetail) return
             await backendTrack2.setPhotoRemark(pDetail.id, pRemark)
@@ -789,6 +853,11 @@ export default function PhotoEventAdmin() {
       <Modal open={!!eDetail} title="场照预约详情" onClose={() => setEDetail(null)}
         footer={<>
           <Button variant="ghost" onClick={() => setEDetail(null)}>关闭</Button>
+          {eDetail && !!eDetail.paidAt && eDetail.status !== 'cancelled' && (
+            <Button variant="danger" onClick={() => refundOrder('event', eDetail.id, eDetail.amount)}>
+              退款
+            </Button>
+          )}
           <Button onClick={async () => {
             if (!eDetail) return
             await backendTrack2.setEventRemark(eDetail.id, eRemark)

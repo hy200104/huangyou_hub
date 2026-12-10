@@ -62,6 +62,7 @@ void main() {
         "VALUES ('ce','store-1','闭展','2026-01-01',0,2000,'2025-03-01 10:00:00')");
     db.execute("INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) VALUES ('cs','ce','10:00',5,5,1)");
     final r = await post('/api/v1/track2/event-orders', {
+        'series': '角色',
       'slotId': 'cs', 'customerName': '甲', 'phone': '13800000001', 'cosName': 'C', 'expectedShots': '1',
     }, false);
     expect(r.statusCode, 409);
@@ -110,6 +111,7 @@ void main() {
         "VALUES ('ae','store-1','展','2026-01-01',1,2000,'2025-03-01 10:00:00')");
     db.execute("INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) VALUES ('as','ae','10:00',5,5,1)");
     final r = await post('/api/v1/track2/event-orders', {
+        'series': '角色',
       'slotId': 'as', 'customerName': '甲', 'phone': '13800000002', 'cosName': 'C', 'expectedShots': '1',
     }, false);
     final id = B(await r.readAsString())['data']['id'];

@@ -6,6 +6,7 @@ import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
 import '../../core/parse.dart';
+import '../../src/audit_text.dart';
 import 'members.dart';
 import '../../core/http.dart';
 import '../../src/auth.dart';
@@ -205,6 +206,26 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
         'before': r['before_json'],
         'after': r['after_json'],
         'createdAt': r['created_at'],
+        // 设备信息（登录类日志有值，其余为「未知」）
+        'deviceName': (r['device_name'] ?? '').toString().isEmpty
+            ? '未知'
+            : r['device_name'],
+        'osName': (r['os_name'] ?? '').toString().isEmpty ? '未知' : r['os_name'],
+        'deviceModel':
+            (r['device_model'] ?? '').toString().isEmpty ? '未知' : r['device_model'],
+        // 人类可读：对象与详情（历史日志同样转换）
+        'objectLabel': objectLabel(
+          entityType: '${r['entity_type']}',
+          entityId: '${r['entity_id'] ?? ''}',
+          before: r['before_json'] as String?,
+          after: r['after_json'] as String?,
+        ),
+        'detailText': detailText(
+          action: '${r['action']}',
+          entityType: '${r['entity_type']}',
+          before: r['before_json'] as String?,
+          after: r['after_json'] as String?,
+        ),
       }).toList(),
     });
   });

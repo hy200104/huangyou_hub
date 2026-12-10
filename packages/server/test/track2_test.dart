@@ -130,6 +130,7 @@ void main() {
     test('名额为 0 时拒单', () async {
       db.execute("UPDATE show_slot SET left_count=0 WHERE id='ev1s1'");
       final r = await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': 'ev1s1', 'customerName': '苏禾', 'phone': '13700003333',
       });
       expect(r.statusCode, 409);
@@ -176,6 +177,7 @@ void main() {
         'theme': '测试主题', 'date': '2026-12-17', 'period': 'afternoon', 'customerName': '林小满', 'wechat': '123456789', 'phone': '13800001234',
       });
       await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': 'ev1s1', 'customerName': '苏禾', 'phone': '13700003333',
       });
       final d = body(await (await get('/api/v1/track2/overview')).readAsString())['data'];

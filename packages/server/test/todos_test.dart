@@ -79,6 +79,7 @@ void main() {
         "VALUES ('te','store-1','测试展','2026-08-01',1,2000,'2025-03-01 10:00:00')");
     db.execute("INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) VALUES ('ts','te','10:00-11:00',5,5,1)");
     await post('/api/v1/track2/event-orders', {
+        'series': '角色',
       'slotId': 'ts', 'customerName': '王五', 'phone': '13800000003',
       'cosName': 'C', 'expectedShots': '2',
     }, false);
@@ -113,6 +114,7 @@ void main() {
         "VALUES ('me','store-1','互勉展','2026-09-01',1,0,'2025-03-01 10:00:00')");
     db.execute("INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) VALUES ('ms','me','10:00',5,5,1)");
     final r = await post('/api/v1/track2/event-orders', {
+        'series': '角色',
       'slotId': 'ms', 'customerName': '孙七', 'phone': '13800000005',
       'cosName': 'C', 'expectedShots': '3', 'mutual': '1',
     }, false);
@@ -149,6 +151,7 @@ void main() {
         "VALUES ('ae2','store-1','展2','2026-10-01',1,2000,'2025-03-01 10:00:00')");
     db.execute("INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) VALUES ('as2','ae2','10:00',5,5,1)");
     final r = await post('/api/v1/track2/event-orders', {
+        'series': '角色',
       'slotId': 'as2', 'customerName': '钱九', 'phone': '13800000007', 'cosName': 'C', 'expectedShots': '1',
     }, false);
     final id = B(await r.readAsString())['data']['id'];

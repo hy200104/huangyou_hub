@@ -164,6 +164,7 @@ void main() {
 
       // 场照
       await post('/api/v1/track2/event-orders', {
+        'series': '角色',
         'slotId': 'ev1s1', 'customerName': '林小满', 'phone': '13800001234',
         'cosName': '禾禾',
       });

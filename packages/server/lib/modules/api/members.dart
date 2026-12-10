@@ -51,6 +51,8 @@ Map<String, dynamic>? memberOfPhone(Database db, String storeId, String phone) {
   required String phone,
   String name = '',
   String? now,
+  /// 注册通道：track2=场照/正片，studio=预约影棚，空=未知
+  String? source,
 }) {
   final ts = now ?? _ts();
   final exist = memberOfPhone(db, storeId, phone);
@@ -64,6 +66,12 @@ Map<String, dynamic>? memberOfPhone(Database db, String storeId, String phone) {
         [pin, hashPassword(pin), ts, id],
       );
     }
+    // 老会员没有来源时按本次入口补写，已有来源不覆盖
+    if (source != null && source.isNotEmpty && (exist['source'] as String?) != null) {
+      // 保持原值
+    } else if (source != null && source.isNotEmpty) {
+      db.execute('UPDATE member SET source=?, updated_at=? WHERE id=?', [source, ts, id]);
+    }
     return (memberId: id, pin: pin, isNew: false);
   }
 
@@ -71,9 +79,9 @@ Map<String, dynamic>? memberOfPhone(Database db, String storeId, String phone) {
   final pin = newPickupCode(db, storeId);
   db.execute(
     'INSERT INTO member (id, store_id, name, phone, note, status, pin_hash, pin_plain, '
-    'created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    'source, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
     [id, storeId, name.trim().isEmpty ? '顾客' : name.trim(), phone, '',
-     'normal', hashPassword(pin), pin, ts, ts],
+     'normal', hashPassword(pin), pin, (source ?? '').isEmpty ? null : source, ts, ts],
   );
   db.execute(
     'INSERT INTO member_card (member_id, times_balance, lifetime_recharge_cents, updated_at) '

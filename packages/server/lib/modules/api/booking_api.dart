@@ -213,7 +213,7 @@ void mountBookingApi(Router router, AppContext ctx, {SessionStore? sessions}) {
         }
       }
       // 任何下单的手机号都自动获得会员身份与取件码（不充值也是会员）
-      final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: nowStr());
+      final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: nowStr(), source: 'studio');
       if (memberId == null) {
         db.execute('UPDATE booking SET member_id=? WHERE id=?', [mem.memberId, id]);
       }
