@@ -29,3 +29,6 @@ backups-local/
 
 # 生成 PDF 用的 Python 依赖
 .pylib-pdf/
+
+# Docker 本机验证数据
+var/

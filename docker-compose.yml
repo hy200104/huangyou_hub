@@ -1,0 +1,20 @@
+# 本机验证用：不接管线上，端口用 8090，数据用独立目录
+#
+#   sudo docker compose -f docker-compose.yml up -d --build
+#   curl -s localhost:8090/api/v1/health
+#   sudo docker compose -f docker-compose.yml down
+services:
+  app:
+    build:
+      context: .
+      args:
+        DART_IMAGE: dart:3.14.0
+    image: studio-app:1.1.0
+    container_name: studio-app-test
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ./var/docker-test:/data
+    ports:
+      - "127.0.0.1:8090:8080"
