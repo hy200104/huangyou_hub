@@ -131,3 +131,24 @@ curl -s localhost:8080/api/v1/health
 | `docs/TURNSTILE.md` | 人机验证配置与排障 |
 | `docs/REDEPLOY.md` | 迁到新服务器的步骤 |
 | `docs/migrations/` | 数据库迁移（001–009，启动时自动执行） |
+
+## 11. 服务器上与本项目无关的组件（已确认，勿误判）
+
+服务器不是本项目独占，以下内容**由店主本人部署并确认保留**，交接时不要当作异常处理：
+
+| 组件 | 说明 |
+|---|---|
+| 容器 `xui-app` | 3x-ui 代理面板，镜像 `xui-app:3.12.0`（327 MB），`--network host`，2026-12-11 05:37 由店主安装 |
+| 容器 `elastic_proskuriakova` | `hello-world`，安装 3x-ui 时的连通性测试残留，已退出 |
+| 主机侧 `/usr/local/x-ui`、`/etc/x-ui` | 3x-ui 的主机安装目录，面板监听 127.0.0.1:21543 / 2096，xray 监听 127.0.0.1 |
+| `/root/.ssh/authorized_keys` | 一条 ed25519（`SHA256:9I9Wq/+VU36t1Z870uITaBEV5NdTB+4Abj42Tro5eZ8`，2026-12-09 由店主通过腾讯云 OrcaTerm 加入） |
+
+确认依据：2026-12-11 05:31 店主用密码从自有 IP 登录后执行了 `/usr/local/x-ui` 相关检查命令，
+05:33 导入 x-ui 镜像，05:37 起容器，05:39 跑 hello-world 测试。**不是入侵。**
+
+### 已知并接受的风险
+
+| 风险 | 现状 | 决定 |
+|---|---|---|
+| SSH 允许密码登录 | `PasswordAuthentication yes`，单日失败爆破约 1200 次（均未成功） | 店主需要密码登录，**暂不关闭**；如需加固：改 `/etc/ssh/sshd_config.d/` 置 `PasswordAuthentication no` 后 `systemctl reload ssh` |
+| 端口暴露 | 本机仅 22 对公网；预约系统 8080 与 x-ui 相关端口均只监听 127.0.0.1 | 保持 |
