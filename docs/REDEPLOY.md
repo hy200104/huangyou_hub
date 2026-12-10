@@ -53,7 +53,8 @@ systemctl is-active cloudflared
 新库只有种子数据（A/B 棚 ¥150、体验卡等）。真实配置执行：
 
 ```bash
-./deploy/recover-config.sh https://huangyou.win
+LOGIN_NAME=<管理员账号> ./deploy/recover-config.sh https://huangyou.win
+# 密码执行时交互输入（不回显），不再有内置默认值
 ```
 
 会依次设置：影棚名称与价格、充值套餐、正片价、门店地址、Turnstile 密钥。

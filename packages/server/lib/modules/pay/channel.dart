@@ -1,4 +1,6 @@
 
+import 'dart:math' as math;
+
 /// 支付渠道统一接口。
 ///
 /// 加新渠道（微信/支付宝/云闪付/银行）只要实现这个类，
@@ -121,7 +123,11 @@ String newOutTradeNo(String prefix) {
       '${t.hour.toString().padLeft(2, '0')}'
       '${t.minute.toString().padLeft(2, '0')}'
       '${t.second.toString().padLeft(2, '0')}';
-  final rnd = (t.microsecond % 10000).toString().padLeft(4, '0');
-  return '$prefix$stamp$rnd';
+  // 加固：原来用 microsecond % 10000，给定秒级时间戳只有 10^4 种可能，可枚举。
+  // 单号是公开 GET（/pay/intent/<no>、/pay/mock/<no>）的唯一凭据，必须不可猜。
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  final rnd = math.Random.secure();
+  final tail = List.generate(8, (_) => alphabet[rnd.nextInt(alphabet.length)]).join();
+  return '$prefix$stamp$tail';
 }
 

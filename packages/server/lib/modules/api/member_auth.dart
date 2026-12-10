@@ -259,8 +259,11 @@ void mountMemberAuthApi(Router router, AppContext ctx, {SessionStore? sessions})
     if (rows.isEmpty) return _fail('not_found', '会员不存在', status: 404);
 
     db.execute(
-      'UPDATE member SET pin_hash=?, pin_failed=0, pin_locked_until=NULL, updated_at=? WHERE id=?',
-      [hashPassword(pin), _ts(), id],
+      // 必须同步 pin_plain：下单回执与订单查询读的都是 pin_plain，只写 pin_hash
+      // 会让「重置后的新码」永远登录不上、而旧码继续对外展示。
+      'UPDATE member SET pin_hash=?, pin_plain=?, pin_failed=0, pin_locked_until=NULL, '
+      'updated_at=? WHERE id=?',
+      [hashPassword(pin), pin, _ts(), id],
     );
     // 重置取件码后，让该会员已登录的设备全部下线
     db.execute('DELETE FROM member_session WHERE member_id=?', [id]);

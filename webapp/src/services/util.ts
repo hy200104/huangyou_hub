@@ -8,7 +8,16 @@ export const slotEndLabel = (h: number) => `${String(h + SLOT_HOURS_SPAN).padSta
 
 export function csvDownload(filename: string, rows: (string | number)[][]) {
   const csv = rows
-    .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+    .map((r) =>
+      r
+        .map((c) => {
+          const s = String(c)
+          // 以 = + - @ 制表符 回车 开头的单元格会被 Excel/WPS 当公式执行，先加前置单引号
+          const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+          return `"${safe.replace(/"/g, '""')}"`
+        })
+        .join(','),
+    )
     .join('\r\n')
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)

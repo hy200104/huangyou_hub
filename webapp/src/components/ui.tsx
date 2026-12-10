@@ -218,6 +218,7 @@ const STATUS_MAP: Record<string, { text: string; tone: 'default' | 'gold' | 'cor
   paid: { text: '已支付', tone: 'ok' },
   closed: { text: '已关闭', tone: 'danger' },
   active: { text: '正常', tone: 'ok' },
+  frozen: { text: '已冻结', tone: 'danger' },
   disabled: { text: '已禁用', tone: 'danger' },
 }
 

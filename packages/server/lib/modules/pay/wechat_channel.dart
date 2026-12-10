@@ -113,6 +113,10 @@ class WechatChannel extends PayChannel {
     if (plain == null) return null;
 
     final data = jsonDecode(plain) as Map<String, dynamic>;
+    // 加固：解密成功不等于来源可信。至少校验商户号/应用号归属，避免持有同一
+    // apiV3Key 的一方（密钥复用、明文落库外泄、联调共享）自造 SUCCESS 报文
+    // 把任意订单置为已收款。
+    if (data['mchid'] != mchId || data['appid'] != appId) return null;
     if (data['trade_state'] != 'SUCCESS') return null;
     final amount = (data['amount'] as Map?)?['total'] as int? ?? 0;
     return PayCallback(

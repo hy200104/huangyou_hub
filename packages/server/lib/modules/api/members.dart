@@ -59,8 +59,13 @@ Map<String, dynamic>? memberOfPhone(Database db, String storeId, String phone) {
   if (exist != null) {
     final id = exist['id'] as String;
     var pin = (exist['pin_plain'] as String?) ?? '';
+    // 加固：既有取件码绝不回传。否则任何人只要知道手机号，匿名下单即可拿到该会员的
+    // 登录凭据（POST /api/v1/member/login 用手机号+取件码），属于账号接管。
+    // 只有本次刚补发的码才允许返回。
+    var issuedPin = '';
     if (pin.length != 4) {
       pin = newPickupCode(db, storeId);
+      issuedPin = pin;
       db.execute(
         'UPDATE member SET pin_plain=?, pin_hash=?, updated_at=? WHERE id=?',
         [pin, hashPassword(pin), ts, id],
@@ -72,7 +77,7 @@ Map<String, dynamic>? memberOfPhone(Database db, String storeId, String phone) {
     } else if (source != null && source.isNotEmpty) {
       db.execute('UPDATE member SET source=?, updated_at=? WHERE id=?', [source, ts, id]);
     }
-    return (memberId: id, pin: pin, isNew: false);
+    return (memberId: id, pin: issuedPin, isNew: false);
   }
 
   final id = 'm${DateTime.now().microsecondsSinceEpoch}';
@@ -99,5 +104,11 @@ Map<String, dynamic>? verifyPickupCode(
   if (m == null) return null;
   final hash = m['pin_hash'] as String?;
   if (hash == null || hash.isEmpty) return null;
+  // 锁定期内一律视为码错误，让匿名查询与会员登录共用同一套失败锁定
+  final locked = (m['pin_locked_until'] as String?) ?? '';
+  if (locked.isNotEmpty) {
+    final now = DateTime.now().toIso8601String().replaceFirst('T', ' ').substring(0, 19);
+    if (locked.compareTo(now) > 0) return null;
+  }
   return verifyPassword(pin, hash) ? m : null;
 }

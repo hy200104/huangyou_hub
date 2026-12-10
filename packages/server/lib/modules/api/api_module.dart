@@ -131,7 +131,9 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
           jsonEncode({'ok': true, 'data': {'id': staffId0, 'firstLogin': true}}),
           headers: {
             'content-type': 'application/json; charset=utf-8',
-            'set-cookie': buildSetCookie(token0, ttl: const Duration(hours: 12), secure: false),
+            'set-cookie': buildSetCookie(token0,
+              ttl: const Duration(hours: 12),
+              secure: (configOf(db, 'cookie_secure') ?? '0') == '1'),
           },
         );
       }
@@ -159,7 +161,9 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         jsonEncode({'ok': true, 'data': {'id': staffId}}),
         headers: {
           'content-type': 'application/json; charset=utf-8',
-          'set-cookie': buildSetCookie(token, ttl: const Duration(hours: 12), secure: false),
+          'set-cookie': buildSetCookie(token,
+              ttl: const Duration(hours: 12),
+              secure: (configOf(db, 'cookie_secure') ?? '0') == '1'),
         },
       );
     }
@@ -467,6 +471,8 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     final q = req.url.queryParameters;
     final status = q['status'] ?? '';
     final keyword = (q['keyword'] ?? '').trim();
+    final from = (q['from'] ?? '').trim();
+    final to = (q['to'] ?? '').trim();
     final page = int.tryParse(q['page'] ?? '1') ?? 1;
     final size = int.tryParse(q['pageSize'] ?? '20') ?? 20;
 
@@ -476,6 +482,14 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
       if (status.isNotEmpty) {
         where.write(' AND b.status = ?');
         args.add(status);
+      }
+      if (from.isNotEmpty) {
+        where.write(' AND substr(b.start_at,1,10) >= ?');
+        args.add(from);
+      }
+      if (to.isNotEmpty) {
+        where.write(' AND substr(b.start_at,1,10) <= ?');
+        args.add(to);
       }
       if (keyword.isNotEmpty) {
         where.write(' AND (b.order_no LIKE ? OR b.customer_name LIKE ? OR b.customer_phone LIKE ?)');
@@ -542,7 +556,9 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (staffOf(req) == null) return _err('unauthorized', '未登录', status: 401);
     final f = await readForm(req);
     final status = f['status'] ?? '';
-    const allowed = {'confirmed', 'arrived', 'served', 'cancelled'};
+    // 加固：served 只能由 /api/v1/bookings/<id>/settle 产生（会写 settlement、扣次数）。
+    // 直接置 served 等于绕过核销：营业额少记、次数白送，且该单会从待办里消失。
+    const allowed = {'confirmed', 'arrived', 'cancelled'};
     if (!allowed.contains(status)) {
       return _err('bad_status', '状态不合法：$status');
     }

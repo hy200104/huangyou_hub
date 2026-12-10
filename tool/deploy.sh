@@ -41,10 +41,10 @@ echo "== 2/5 打包（排除工具链与依赖缓存）=="
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$TMP/studio-app.tgz" -C "$BASE" \
-  --exclude='.toolchain' --exclude='.home' --exclude='.dart_tool' \
-  --exclude='data' --exclude='packages/*/.dart_tool' \
+  --exclude='.git' --exclude='.toolchain' --exclude='.home' --exclude='.dart_tool' \
+  --exclude='backups-local' --exclude='data' --exclude='packages/*/.dart_tool' \
   --exclude='webapp/node_modules' --exclude='webapp/scripts' \
-  --exclude='*.log' .
+  --exclude='.DS_Store' --exclude='*.log' .
 echo "  包大小：$(du -h "$TMP/studio-app.tgz" | cut -f1)"
 
 echo "== 3/5 上传 =="

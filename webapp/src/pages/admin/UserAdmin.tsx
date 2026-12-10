@@ -80,17 +80,18 @@ export default function UserAdmin() {
                 size="xs"
                 variant="ghost"
                 onClick={async () => {
-                  const frozen = u.status === 'active'
+                  // 只有「已禁用」才是启用；正常和已冻结都执行停用（冻结的会员要能一键恢复）
+                  const toDisable = u.status !== 'disabled'
                   try {
-                    await backendMembers.setStatus(u.id, frozen ? 'frozen' : 'normal')
-                    toast.push(frozen ? '已停用（次数保留）' : '已启用')
+                    await backendMembers.setStatus(u.id, toDisable ? 'frozen' : 'normal')
+                    toast.push(toDisable ? '已停用（次数保留）' : '已启用')
                     load()
                   } catch (e) {
                     toast.push((e as Error).message, 'err')
                   }
                 }}
               >
-                {u.status === 'active' ? '停用' : '启用'}
+                {u.status !== 'disabled' ? '停用' : '启用'}
               </Button>
               <Button
                 size="xs"

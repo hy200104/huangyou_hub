@@ -355,6 +355,12 @@ void mountPayModule(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (refundCents <= 0 || refundCents > total) {
       return fail('bad_amount', '退款金额不合法（1 分 ~ 订单金额）');
     }
+    // 加固：当前只支持整单全额退款。部分退款也会把整单冲销为已退款并取消订单、
+    // 归还名额，形成「只退 10 元但收入清零、名额释放」的账实不符。
+    if (refundCents != total) {
+      return fail('partial_not_supported',
+          '当前只支持整单全额退款（须等于订单金额 ${total ~/ 100} 元）', status: 409);
+    }
 
     final outRefundNo = 'RF${outTradeNo}';
     try {

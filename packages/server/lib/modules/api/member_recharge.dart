@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:studio_domain/studio_domain.dart';
@@ -102,7 +103,12 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
     final c = db.select(
       "SELECT COUNT(*) AS c FROM recharge_order WHERE substr(order_no,2,8)=?", [ymd],
     ).first['c'] as int;
-    return 'R$ymd-${(c + 1).toString().padLeft(4, '0')}';
+    // 加固：追加真随机后缀。纯顺序号（一天只有几千个）可被遍历，配合公开的
+    // /recharge-order/status 就能批量换走他人的取件码。
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rnd = math.Random.secure();
+    final tail = List.generate(4, (_) => alphabet[rnd.nextInt(alphabet.length)]).join();
+    return 'R$ymd-${(c + 1).toString().padLeft(4, '0')}$tail';
   }
 
   router.post('/api/v1/public/recharge-order', (Request req) async {
@@ -201,6 +207,10 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
     if (orderNo.isEmpty || !RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
       return fail('bad_input', '请填写订单号和手机号');
     }
+    // 加固：限流，避免用「手机号 + 遍历单号」批量换走他人取件码
+    final w = RateLimiter(db).check('rcstatus:phone:$phone', maxHits: 5,
+        window: const Duration(minutes: 10));
+    if (w != null) return fail('too_frequent', '查询太频繁，请 $w 秒后再试', status: 429);
     final rows = db.select(
       'SELECT * FROM recharge_order WHERE store_id=? AND UPPER(order_no)=? AND phone=?',
       [storeId, orderNo, phone],
@@ -356,6 +366,12 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
   // 顾客在充值页选套餐 → 填手机号 → 直接开通会员并充值，
   // 同时生成一个随机 4 位取件码（只在这里返回一次，之后只能重设）。
   router.post('/api/v1/public/recharge', (Request req) async {
+    // 加固：自助充值不得直接开次数。该路由曾在 publicPaths 中且不校验任何支付凭证，
+    // 任何人凭手机号即可免费获得预付次数并被计入「已收现金」。顾客请走
+    // /api/v1/public/recharge-order 下单 + 后台「确认到账」。
+    if (staffOf(req) == null) {
+      return fail('gone', '请先提交充值订单，到账后由门店确认开通', status: 410);
+    }
     final f = await readForm(req);
     final phone = (f['phone'] ?? '').trim();
     final name = (f['name'] ?? '').trim();

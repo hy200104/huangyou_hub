@@ -135,9 +135,11 @@ void main() {
       final id = await newBooking();
       expect((await post('/api/v1/bookings/$id/status', {'status': 'confirmed'})).statusCode, 200);
       expect(db.select('SELECT status FROM booking WHERE id=?', [id]).first['status'], 'confirmed');
-      expect((await post('/api/v1/bookings/$id/status', {'status': 'served'})).statusCode, 200);
-      expect(db.select('SELECT status FROM booking WHERE id=?', [id]).first['status'], 'served');
-      expect(db.select('SELECT COUNT(*) AS c FROM booking_status_log').first['c'], 2);
+      // served 只能由 /api/v1/bookings/<id>/settle 产生。手工置 served 会绕过核销
+      // （不写 settlement、不扣次数）却从待办里消失，必须拒绝。
+      expect((await post('/api/v1/bookings/$id/status', {'status': 'served'})).statusCode, 400);
+      expect(db.select('SELECT status FROM booking WHERE id=?', [id]).first['status'], 'confirmed');
+      expect(db.select('SELECT COUNT(*) AS c FROM booking_status_log').first['c'], 1);
     });
 
     test('非法状态 → 400', () async {

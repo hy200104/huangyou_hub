@@ -3,7 +3,7 @@ export type StudioBookingStatus = 'pending' | 'confirmed' | 'completed' | 'cance
 export type PhotoBookingStatus = 'pending' | 'scheduled' | 'completed' | 'cancelled'
 export type EventBookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled'
 export type RechargeStatus = 'pending' | 'paid' | 'closed'
-export type UserStatus = 'active' | 'disabled'
+export type UserStatus = 'active' | 'frozen' | 'disabled'
 
 /** 支付方式（下单时） */
 export type PayMethod = 'online' | 'offline' | 'times_card' | 'wechat' | 'alipay' | 'cash'

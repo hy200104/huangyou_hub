@@ -208,7 +208,7 @@ export default function MemberBackend() {
             <span className="v">{result.expiryDate}</span>
           </div>
 
-          {result.pin && (
+          {result.pin ? (
             <div
               className="note mt16"
               style={{ textAlign: 'left', borderColor: 'rgba(224,176,96,.5)', background: 'rgba(224,176,96,.10)' }}
@@ -219,6 +219,15 @@ export default function MemberBackend() {
               <div className="gold serif" style={{ fontSize: 30, letterSpacing: 6 }}>{result.pin}</div>
               <div className="muted fs12 mt8">
                 以后用「手机号 + 这个取件码」查询次数。请截图保存，忘记可到店重设。
+              </div>
+            </div>
+          ) : (
+            <div className="note mt16" style={{ textAlign: 'left' }}>
+              <div className="row" style={{ gap: 6, marginBottom: 6 }}>
+                <KeyRound size={13} /> <b>取件码</b>
+              </div>
+              <div className="muted fs12">
+                取件码请用手机号向你原来的取件码查询，或到店重设。
               </div>
             </div>
           )}

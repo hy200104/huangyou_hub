@@ -6,6 +6,7 @@ import 'package:studio_domain/studio_domain.dart';
 
 import '../../core/app_context.dart';
 import '../../core/parse.dart';
+import '../../core/rate_limit.dart';
 import '../../src/audit_text.dart';
 import 'members.dart';
 import '../../core/http.dart';
@@ -137,6 +138,14 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('already_refunded', '定金已经退过了', status: 409);
     }
 
+    // 加固：已核销入账的单不能退/没定金，否则 settlement 仍是 settled 而 booking 变
+    // cancelled，看板收入会整笔消失（取消接口 api_module 已有同样约束）。
+    final settled = db.select(
+      "SELECT 1 FROM settlement WHERE booking_id=? AND status='settled' LIMIT 1", [id],
+    ).isNotEmpty;
+    if (settled) {
+      return _fail('already_settled', '这单已经核销入账，不能退/没定金，请走到店退款流程', status: 409);
+    }
     final reason = (f['reason'] ?? '').trim();
     try {
       if (decision == 'refund') {
@@ -145,6 +154,10 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
               operatorId: staff,
               reason: reason.isEmpty ? '按政策退还定金' : reason,
             );
+      } else {
+        // 没收必须留账：DepositPolicy 靠 deposit_forfeited_cents 判断还能不能再退，
+        // 不写的话「先没收、再全额退还」两次都会成功。
+        db.execute('UPDATE booking SET deposit_forfeited_cents=? WHERE id=?', [deposit, id]);
       }
       db.execute(
         "UPDATE booking SET status='cancelled', cancel_reason=?, updated_at=? WHERE id=?",
@@ -243,8 +256,39 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
       return _fail('bad_pin', '取件码是 4 位数字');
     }
+    // 加固：4 位码只有 10^4 空间。此前该接口既无限流也无失败锁定（会员登录那边有），
+    // 可并发枚举拿到他人的全部订单与个人资料。
+    final limiter = RateLimiter(db);
+    final ip = req.headers['cf-connecting-ip']?.trim() ?? '';
+    final wIp = limiter.check('lookup:ip:$ip', maxHits: 10,
+        window: const Duration(minutes: 10));
+    if (wIp != null) {
+      return _fail('too_frequent', '尝试太频繁，请 $wIp 秒后再试', status: 429);
+    }
+    final wPhone = limiter.check('lookup:phone:$phone', maxHits: 5,
+        window: const Duration(minutes: 10));
+    if (wPhone != null) {
+      return _fail('too_frequent', '该手机号尝试太频繁，请 $wPhone 秒后再试', status: 429);
+    }
     final m = verifyPickupCode(db, storeId, phone, pin);
     if (m == null) {
+      // 记失败次数：连续 5 次锁 15 分钟，与会员登录同一套字段
+      final m0 = memberOfPhone(db, storeId, phone);
+      if (m0 != null) {
+        final failed = intOf(m0['pin_failed']) + 1;
+        if (failed >= 5) {
+          db.execute(
+            'UPDATE member SET pin_failed=0, pin_locked_until=? WHERE id=?',
+            [
+              DateTime.now().add(const Duration(minutes: 15))
+                  .toIso8601String().replaceFirst('T', ' ').substring(0, 19),
+              m0['id'],
+            ],
+          );
+        } else {
+          db.execute('UPDATE member SET pin_failed=? WHERE id=?', [failed, m0['id']]);
+        }
+      }
       // 不区分「没这个人」和「码不对」，避免被枚举
       return _fail('login_failed', '手机号或取件码不正确', status: 401);
     }

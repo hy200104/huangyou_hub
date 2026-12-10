@@ -25,9 +25,10 @@ class AntiAbuse {
     int maxPending = 5,
   }) {
     final limiter = RateLimiter(db);
-    final ip = req.headers['cf-connecting-ip'] ??
-        (req.headers['x-forwarded-for']?.split(',').first.trim()) ??
-        'unknown';
+    // 加固：只信由可信边缘写入的 cf-connecting-ip。绝不回落到客户端可伪造的
+    // X-Forwarded-For，否则每次换头就是新桶，IP 维度限流形同不存在。
+    final cfIp = req.headers['cf-connecting-ip']?.trim();
+    final ip = (cfIp == null || cfIp.isEmpty) ? 'unknown' : cfIp;
 
     // 一个客人一分钟内连开两单是正常的（比如订两个时段），
     // 所以阈值放到「明显是脚本」才拦：同号 10 次/分钟、同 IP 60 次/分钟，

@@ -686,6 +686,18 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
                 [it['slot_id']]);
           }
         }
+      } else if (status != 'cancelled' && row.first['status'] == 'cancelled') {
+        // 加固：取消作废后又恢复，必须把还回去的名额重新占用，否则
+        // 「取消→恢复」反复几次就能把时段容量无限抬高（现场超员）。
+        final items = db.select('SELECT slot_id FROM event_order_item WHERE order_id=?', [id]);
+        final slots = items.isEmpty
+            ? <Object?>[row.first['slot_id']]
+            : items.map((e) => e['slot_id']).toList();
+        for (final sid in slots) {
+          db.execute(
+              'UPDATE show_slot SET left_count = left_count - 1 WHERE id=? AND left_count > 0',
+              [sid]);
+        }
       }
       db.execute('COMMIT');
     } catch (e) {

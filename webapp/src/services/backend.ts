@@ -343,7 +343,7 @@ export function toUser(m: BackendMember): User & { timesBalance: number; sourceL
     avatarColor: '#E0B060',
     balance: 0,
     totalRecharge: 0,
-    status: m.status === 'closed' ? 'disabled' : 'active',
+    status: m.status === 'closed' ? 'disabled' : m.status === 'frozen' ? 'frozen' : 'active',
     createdAt: m.createdAt,
     timesBalance: m.timesBalance,
     sourceLabel: m.sourceLabel ?? '未知',
@@ -360,10 +360,14 @@ export interface BackendBooking {
 }
 
 export const backendBookings = {
-  list: (q: { status?: string; keyword?: string; page?: number; pageSize?: number } = {}) => {
+  list: (
+    q: { status?: string; keyword?: string; from?: string; to?: string; page?: number; pageSize?: number } = {},
+  ) => {
     const p = new URLSearchParams()
     if (q.status) p.set('status', q.status)
     if (q.keyword) p.set('keyword', q.keyword)
+    if (q.from) p.set('from', q.from)
+    if (q.to) p.set('to', q.to)
     p.set('page', String(q.page ?? 1))
     p.set('pageSize', String(q.pageSize ?? 10))
     return call<{ total: number; page: number; pageSize: number; items: BackendBooking[] }>(
@@ -410,7 +414,9 @@ export function toStudioBooking(b: BackendBooking): StudioBooking {
     cashPaid: b.totalCents / 100,
     depositPaid: b.depositPaidCents / 100,
     status: (b.status === 'pending_deposit' ? 'pending'
-      : b.status === 'confirmed' ? 'confirmed'
+      // arrived（顾客已到店）此前落成 pending，列表会显示「待确认」并露出确认按钮；
+      // 前端状态模型没有 arrived，按已确认处理才符合语义。
+      : b.status === 'confirmed' || b.status === 'arrived' ? 'confirmed'
         : b.status === 'served' ? 'completed'
           : b.status === 'cancelled' ? 'cancelled' : 'pending') as StudioBooking['status'],
     adminRemark: '',
@@ -479,6 +485,7 @@ export const backendTrack2 = {
       amountCents: number; unitPriceCents: number; shots: number
       isMutual: boolean; slotTime: string
       lines: { slotId: string; date: string; time: string; shots: number; amountCents: number }[]
+      /** 只回传本次新生成的取件码；老会员为空串，不要当成错误 */
       pickupCode: string
     }>('/api/v1/track2/event-orders', {
       customerName: f.customerName, phone: f.phone,

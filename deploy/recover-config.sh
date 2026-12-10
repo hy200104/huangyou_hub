@@ -1,31 +1,37 @@
 #!/usr/bin/env bash
 # 换服务器后恢复业务配置（新库存的是种子数据，和真实经营配置不一样）
 #
-#   ./deploy/recover-config.sh https://huangyou.win
-#   LOGIN_NAME=1262617579 LOGIN_PW=xxx ./deploy/recover-config.sh https://huangyou.win
+#   LOGIN_NAME=<管理员账号> ./deploy/recover-config.sh https://huangyou.win
+#   密码执行时交互输入（不回显），也可用 LOGIN_PW 环境变量提供
 #
 # 前提：管理员已在后台设过密码（首次登录会强制设置）。
 set -uo pipefail
 
-BASE="${1:-https://huangyou.win}"
-LOGIN_NAME="${LOGIN_NAME:-1262617579}"
-LOGIN_PW="${LOGIN_PW:-12138}"
+usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+
+BASE="${1:-}"
+[[ -n "$BASE" ]] || usage
+LOGIN_NAME="${LOGIN_NAME:-}"
+[[ -n "$LOGIN_NAME" ]] || { echo "❌ 缺少管理员账号：请用环境变量 LOGIN_NAME 提供" >&2; exit 1; }
+LOGIN_PW="${LOGIN_PW:-}"
+if [[ -z "$LOGIN_PW" ]]; then
+  printf '管理员密码（输入不回显）：'
+  read -r -s LOGIN_PW
+  printf '\n'
+fi
+[[ -n "$LOGIN_PW" ]] || { echo "❌ 密码不能为空" >&2; exit 1; }
 JAR=$(mktemp)
 
 hr() { printf '%s\n' "----------------------------------------"; }
 
-if [[ -n "${LOGIN_NAME:-}" && -n "${LOGIN_PW:-}" ]]; then
-  code=$(curl -s -m 20 -c "$JAR" -o /dev/null -w '%{http_code}' \
-    -X POST "$BASE/api/v1/login" \
-    -d "loginName=$LOGIN_NAME&password=$LOGIN_PW")
-  if [[ "$code" != "200" ]]; then
-    echo "❌ 登录失败（HTTP $code）。确认账号 $LOGIN_NAME、密码，或先在浏览器首次设置密码。"
-    rm -f "$JAR"; exit 1
-  fi
-  echo "✅ 已登录：$LOGIN_NAME"
-else
-  echo "⚠️ 未提供账号密码，只能改公开配置"
+code=$(curl -s -m 20 -c "$JAR" -o /dev/null -w '%{http_code}' --proto '=https' \
+  -X POST "$BASE/api/v1/login" \
+  --data-urlencode "loginName=$LOGIN_NAME" --data-urlencode "password=$LOGIN_PW")
+if [[ "$code" != "200" ]]; then
+  echo "❌ 登录失败（HTTP $code）。确认账号 $LOGIN_NAME、密码，或先在浏览器首次设置密码。"
+  rm -f "$JAR"; exit 1
 fi
+echo "✅ 已登录：$LOGIN_NAME"
 
 api() { # api <METHOD> <PATH> [DATA...]
   local m="$1" p="$2"; shift 2

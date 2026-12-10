@@ -38,6 +38,10 @@ bool gateExemptPath(String path) {
   if (path == '/gate') return true;
   if (path.startsWith('/api/v1/gate')) return true;
   if (path == '/api/v1/health') return true;
+  // 支付渠道是服务器到服务器回调，不可能带 gate_pass cookie；不豁免会让
+  // 「开启人机验证」直接变成「所有在线支付不入账」。
+  if (path.startsWith('/api/v1/pay/callback/')) return true;
+  if (path.startsWith('/api/v1/pay/mock/')) return true;
   for (final p in const ['/assets/', '/fonts/', '/brand/', '/uploads/']) {
     if (path.startsWith(p)) return true;
   }

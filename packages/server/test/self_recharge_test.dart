@@ -9,20 +9,29 @@ import 'package:test/test.dart';
 void main() {
   late Database db;
   late Handler app;
+  late String cookie;
 
   Future<Response> post(String path, Map<String, String> form) =>
       Future.value(app(Request('POST', Uri.parse('http://x$path'),
           body: Uri(queryParameters: form).query,
-          headers: {'content-type': 'application/x-www-form-urlencoded'})));
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'cookie': cookie,
+          })));
 
   Future<Response> get(String path) =>
       Future.value(app(Request('GET', Uri.parse('http://x$path'))));
 
   Map<String, dynamic> body(String s) => jsonDecode(s) as Map<String, dynamic>;
 
-  setUp(() {
+  setUp(() async {
     db = openStudioDb(docsDir: '../../docs');
     app = buildApp(db: db, clock: () => DateTime(2025, 3, 1, 10));
+    // /api/v1/public/recharge 已收紧为需要店员会话（此前匿名即可白拿预付次数）
+    final login = await Future.value(app(Request('POST', Uri.parse('http://x/login'),
+        body: Uri(queryParameters: {'password': 'shop2025', 'password2': 'shop2025'}).query,
+        headers: {'content-type': 'application/x-www-form-urlencoded'})));
+    cookie = login.headers['set-cookie']!.split(';').first;
   });
 
   tearDown(() => db.dispose());

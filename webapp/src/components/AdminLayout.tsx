@@ -35,6 +35,17 @@ export default function AdminLayout() {
   const nav = useNavigate()
   const loc = useLocation()
 
+  // 会话过期（刷新太慢/后台重启）时，任何 401 都回到登录页。
+  // 必须装/卸成对：渲染体里赋值且不清理的话，从后台走到前台后，
+  // 顾客端的任何 401 都会被整页跳到 /admin/login。
+  useEffect(() => {
+    (window as any).__studioOn401 = () => {
+      backendAuth.clearMark()
+      nav('/admin/login', { replace: true })
+    }
+    return () => { delete (window as any).__studioOn401 }
+  }, [nav])
+
   // 未登录：直接渲染重定向。不能用 nav() + return null，
   // 那样页面会白屏一瞬间（甚至看起来就是空的）。
   if (!backendAuth.isMarked()) {
@@ -44,14 +55,6 @@ export default function AdminLayout() {
   const logout = async () => {
     await backendAuth.logout()
     nav('/admin/login')
-  }
-
-  // 会话过期（刷新太慢/后台重启）时，任何 401 都回到登录页
-  if (typeof window !== 'undefined') {
-    (window as any).__studioOn401 = () => {
-      backendAuth.clearMark()
-      nav('/admin/login', { replace: true })
-    }
   }
 
   const title = ITEMS.find((i) => (i.exact ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))?.label ?? '后台'

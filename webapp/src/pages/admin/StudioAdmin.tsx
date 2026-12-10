@@ -39,7 +39,6 @@ export default function StudioAdmin() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [detail, setDetail] = useState<StudioBooking | null>(null)
-  const [remarkDraft, setRemarkDraft] = useState('')
   const [settleId, setSettleId] = useState<string | null>(null)
   const [refundTarget, setRefundTarget] = useState<StudioBooking | null>(null)
   const [refundDecision, setRefundDecision] = useState<'refund' | 'forfeit'>('refund')
@@ -55,7 +54,7 @@ export default function StudioAdmin() {
     setRows(null)
     const backendStatus = status === 'pending' ? 'pending_deposit'
       : status === 'completed' ? 'served' : status
-    backendBookings.list({ keyword, status: backendStatus, page, pageSize: PAGE_SIZE })
+    backendBookings.list({ keyword, status: backendStatus, from, to, page, pageSize: PAGE_SIZE })
       .then((res) => { setRows(res.items.map(toStudioBooking)); setTotal(res.total) })
       .catch(() => setRows([]))
   }, [keyword, status, from, to, page])
@@ -151,8 +150,9 @@ export default function StudioAdmin() {
     )).then((pairs) => setOcc(Object.fromEntries(pairs)))
   }, [tab, calDate, bStudios])
 
-  const changeStatus = async (b: StudioBooking, next: StudioBooking['status']) => {
-    await backendBookings.setStatus(b.id, next === 'completed' ? 'served' : next)
+  // 只发 confirmed / cancelled：完成必须走核销，后端不再接受 status=served
+  const changeStatus = async (b: StudioBooking, next: 'confirmed' | 'cancelled') => {
+    await backendBookings.setStatus(b.id, next)
     toast.push(`订单 ${b.orderNo} 已更新为「${STATUS_OPTIONS.find((s) => s.value === next)?.label}」`)
     loadOrders()
     setDetail(null)
@@ -181,14 +181,14 @@ export default function StudioAdmin() {
     }
   }
 
-  const batchStatus = async (next: StudioBooking['status'], label: string) => {
+  const batchStatus = async (next: 'confirmed' | 'cancelled', label: string) => {
     const targets = rows?.filter((r) => sel.selected.includes(r.id)) ?? []
     if (targets.length === 0) return
     let ok = 0
     const failed: string[] = []
     for (const t of targets) {
       try {
-        await backendBookings.setStatus(t.id, next === 'completed' ? 'served' : next)
+        await backendBookings.setStatus(t.id, next)
         ok++
       } catch (e) {
         failed.push(`${t.orderNo}：${(e as Error).message}`)
@@ -231,14 +231,14 @@ export default function StudioAdmin() {
     {
       key: 'op', title: '操作', render: (r) => (
         <div className="actions">
-          <Button size="xs" variant="ghost" onClick={() => { setDetail(r); setRemarkDraft(r.adminRemark) }}>
+          <Button size="xs" variant="ghost" onClick={() => setDetail(r)}>
             详情
           </Button>
           {r.status !== 'cancelled' && r.status !== 'completed' && (
             <Button size="xs" onClick={() => openSettle(r.id)}>核销</Button>
           )}
           {r.status === 'pending' && <Button size="xs" onClick={() => changeStatus(r, 'confirmed')}>确认</Button>}
-          {r.status === 'confirmed' && <Button size="xs" onClick={() => changeStatus(r, 'completed')}>完成</Button>}
+          {r.status === 'confirmed' && <Button size="xs" onClick={() => openSettle(r.id)}>完成</Button>}
           {r.status !== 'cancelled' && r.status !== 'completed' && (
             <Button size="xs" variant="danger" onClick={() => changeStatus(r, 'cancelled')}>取消</Button>
           )}
@@ -290,7 +290,16 @@ export default function StudioAdmin() {
 
           <BatchBar count={sel.selected.length} onClear={sel.clear}>
             <Button size="xs" onClick={() => batchStatus('confirmed', '已确认')}>批量确认</Button>
-            <Button size="xs" onClick={() => batchStatus('completed', '已完成')}>批量完成</Button>
+            <Button
+              size="xs"
+              onClick={() => {
+                if (sel.selected.length !== 1) {
+                  toast.push('核销需逐单确认，请选择单条', 'err')
+                  return
+                }
+                openSettle(sel.selected[0])
+              }}
+            >批量完成</Button>
             <Button size="xs" variant="danger" onClick={() => batchStatus('cancelled', '已取消')}>
               批量取消
             </Button>
@@ -490,18 +499,7 @@ export default function StudioAdmin() {
         open={!!detail}
         title="订单详情"
         onClose={() => setDetail(null)}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setDetail(null)}>关闭</Button>
-            <Button
-              onClick={async () => {
-                if (!detail) return
-                await backendBookings.remark(detail.id, remarkDraft)
-                toast.push('备注已保存'); loadOrders(); setDetail(null)
-              }}
-            >保存备注</Button>
-          </>
-        }
+        footer={<Button variant="ghost" onClick={() => setDetail(null)}>关闭</Button>}
       >
         {detail && (
           <>
@@ -515,9 +513,8 @@ export default function StudioAdmin() {
             <div className="kv"><span className="k">支付方式</span><span className="v">{PAY_TEXT[detail.payMethod]}{detail.balanceUsed > 0 ? `（余额 ¥${detail.balanceUsed}）` : ''}</span></div>
             <div className="kv"><span className="k">客户备注</span><span className="v">{detail.remark || '—'}</span></div>
             <div className="kv"><span className="k">状态</span><span className="v"><StatusTag status={detail.status} /></span></div>
-            <Field label="后台备注">
-              <Input value={remarkDraft} onChange={setRemarkDraft} placeholder="内部备注，用户不可见" />
-            </Field>
+            <div className="kv"><span className="k">后台备注</span><span className="v">{detail.adminRemark || '—'}</span></div>
+            <div className="note mt12">后台备注需服务端提供接口，当前只能查看，无法修改。</div>
 
             <div className="note mt12">
               需要退定金？关掉这个弹窗，在订单行点「退定金」。

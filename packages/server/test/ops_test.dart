@@ -223,7 +223,9 @@ void main() {
         'customerName': '张三', 'phone': '13800001234', 'mode': 'full', 'deposit': '0',
       }, auth: false);
       final b2 = body(await r.readAsString())['data'] as Map<String, dynamic>;
-      expect(b2['pickupCode'], b1['pickupCode']);
+      // 加固：既有取件码绝不回传，只有本次新发码才返回
+      expect(b1['pickupCode'], matches(r'^\d{4}$'));
+      expect(b2['pickupCode'], '');
       expect(b2['isNewMember'], false);
       expect(db.select("SELECT COUNT(*) AS c FROM member WHERE phone='13800001234'")
           .first['c'], 1);
