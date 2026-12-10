@@ -22,7 +22,7 @@
 | 编排 | `docker run --restart always`，日志 `json-file` 10 MB × 3 |
 | 监听 | `127.0.0.1:8080`（docker-proxy 转发，外网仍走隧道） |
 | 容器内用户 | `studio`（uid 999 / gid 988，与宿主机一致） |
-| 数据挂载 | `/var/lib/studio → /data`，`/opt/studio/uploads → /data/uploads` |
+| 数据挂载 | `/var/lib/studio → /data`，`/opt/studio/uploads → /uploads` |
 | 数据库 | `/var/lib/studio/studio.db`（WAL，另有 -wal/-shm） |
 | 资源占用 | 内存约 10 MB / 2 GB |
 | 健康检查 | 镜像内置 `curl /api/v1/health`，30 秒一次 |

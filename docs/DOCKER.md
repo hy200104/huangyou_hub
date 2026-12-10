@@ -30,9 +30,12 @@ docker build -t studio-app:1.1.0 .
 
 ```bash
 docker run -d --name studio-app \
+  --restart always \
   -p 127.0.0.1:8080:8080 \
   -v /var/lib/studio:/data \
-  -v /opt/studio/uploads:/data/uploads \
+  -v /opt/studio/uploads:/uploads \
+  -e STUDIO_UPLOAD_DIR=/uploads \
+  -e TZ=Asia/Shanghai \
   studio-app:1.1.0
 ```
 
@@ -43,7 +46,7 @@ docker run -d --name studio-app \
 | 容器内路径 | 内容 | 必须持久化 |
 |---|---|---|
 | `/data/studio.db` | SQLite 数据库（另含 `-wal`/`-shm`） | ✅ |
-| `/data/uploads` | 影棚封面、收款码等上传文件 | ✅ |
+| `/uploads` | 影棚封面、收款码等上传文件（独立挂载，避开嵌套挂载点） | ✅ |
 | `/data/.secret.key` | 加密支付密钥用的 32 字节密钥（首次使用时自动生成，0600） | ✅ 丢失后已加密的配置无法解密 |
 | `/app/webapp` | 前端产物 | 打进镜像 |
 | `/app/docs/migrations` | 数据库迁移脚本，启动时自动执行 | 打进镜像 |
@@ -53,7 +56,7 @@ docker run -d --name studio-app \
 | `TZ` | `Asia/Shanghai`（日结按此时区切分，不要改成 UTC） |
 | `PORT` / `BIND` | `8080` / `0.0.0.0` |
 | `STUDIO_DB` | `/data/studio.db` |
-| `STUDIO_UPLOAD_DIR` | `/data/uploads` |
+| `STUDIO_UPLOAD_DIR` | `/uploads` |
 | `STUDIO_SECRET_KEY_FILE` | `/data/.secret.key` |
 | `STUDIO_DOCS_DIR` | `/app/docs` |
 | `STUDIO_WEBAPP_DIR` | `/app/webapp` |
@@ -89,7 +92,7 @@ sudo systemctl stop studio && sudo systemctl disable studio   # 单元保留，�
 sudo sqlite3 /var/lib/studio/studio.db "PRAGMA wal_checkpoint(TRUNCATE);"
 sudo docker run -d --name studio-app --restart always \
   -p 127.0.0.1:8080:8080 \
-  -v /var/lib/studio:/data -v /opt/studio/uploads:/data/uploads \
+  -v /var/lib/studio:/data -v /opt/studio/uploads:/uploads \
   studio-app:1.1.0
 curl -s localhost:8080/api/v1/health
 ```
@@ -118,13 +121,14 @@ sudo docker run -d --name studio-app \
   --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
   -p 127.0.0.1:8080:8080 \
   -v /var/lib/studio:/data \
-  -v /opt/studio/uploads:/data/uploads \
+  -v /opt/studio/uploads:/uploads \
+  -e STUDIO_UPLOAD_DIR=/uploads \
   -e TZ=Asia/Shanghai \
   studio-app:1.1.0
 ```
 
 验证项（全部通过）：健康检查 200、五个页面 200、上传图片 200（2 MB 实图）、
-闸门仍拦截业务 API、容器内 `/data` 与 `/data/uploads` 可写、
+闸门仍拦截业务 API、容器内 `/data` 与 `/uploads` 可写、
 数据计数与切换前一致（12 影棚 / 4 会员 / 4 场照单）、外网经隧道 200。
 
 ### 日常运维
@@ -148,7 +152,7 @@ sudo docker rm -f studio-app
 sudo docker run -d --name studio-app --restart always \
   --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
   -p 127.0.0.1:8080:8080 -v /var/lib/studio:/data \
-  -v /opt/studio/uploads:/data/uploads -e TZ=Asia/Shanghai \
+  -v /opt/studio/uploads:/uploads -e TZ=Asia/Shanghai \
   studio-app:1.1.1
 ```
 

@@ -14,7 +14,9 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
+      STUDIO_UPLOAD_DIR: /uploads
     volumes:
       - ./var/docker-test:/data
+      - ./var/docker-test/uploads:/uploads
     ports:
       - "127.0.0.1:8090:8080"
