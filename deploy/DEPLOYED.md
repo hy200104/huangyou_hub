@@ -12,9 +12,29 @@
 | 规格 | 2 核 / 1967 MB 内存 / 2 GB swap / 40 GB 盘（33 GB 可用） |
 | 时区 | Asia/Shanghai (CST +0800) |
 | 登录 | 用户 ubuntu（sudo 免密），root 禁用；部署公钥 studio-deploy |
-| 部署时间 | 2026-12-03 |
+| 部署时间 | 2026-12-03（2026-12-11 改为 Docker 运行） |
 
-## 服务
+## 服务（Docker，2026-12-11 起）
+
+| 项 | 值 |
+|---|---|
+| 运行方式 | Docker 容器 `studio-app`（镜像 `studio-app:1.1.0` / `latest`） |
+| 编排 | `docker run --restart always`，日志 `json-file` 10 MB × 3 |
+| 监听 | `127.0.0.1:8080`（docker-proxy 转发，外网仍走隧道） |
+| 容器内用户 | `studio`（uid 999 / gid 988，与宿主机一致） |
+| 数据挂载 | `/var/lib/studio → /data`，`/opt/studio/uploads → /data/uploads` |
+| 数据库 | `/var/lib/studio/studio.db`（WAL，另有 -wal/-shm） |
+| 资源占用 | 内存约 10 MB / 2 GB |
+| 健康检查 | 镜像内置 `curl /api/v1/health`，30 秒一次 |
+| 隧道进程 | `cloudflared.service`（宿主机 systemd，未改动） |
+| 回滚 | `docker rm -f studio-app && sudo systemctl enable --now studio`（旧单元与二进制仍保留） |
+
+## 服务（旧：systemd，已停用）
+
+| 项 | 值 |
+|---|---|
+| 应用进程 | `studio.service`（已 `disable`，单元文件保留） |
+| 程序 | `/opt/studio/studio-server`（AOT 单文件 10.5 MB，保留作回滚） |
 
 | 项 | 值 |
 |---|---|

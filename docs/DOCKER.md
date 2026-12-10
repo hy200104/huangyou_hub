@@ -1,6 +1,6 @@
 # 容器化说明（Docker）
 
-> 现状：**线上仍由 systemd + `tool/deploy.sh` 运行**，容器化只做到"镜像能构建、能跑通、可随时切换"，未接管生产。
+> 现状：**2026-12-11 起线上已由 Docker 运行**（容器 `studio-app`，镜像 `studio-app:1.1.0`）。systemd 单元保留但已 `disable`，用于回滚。
 
 ## 文件
 
@@ -100,3 +100,65 @@ curl -s localhost:8080/api/v1/health
 
 - **单实例**：SQLite 单写，不能 `--scale`；要横向扩展必须先换 PostgreSQL。
 - **构建吃内存**：`dart compile exe` 约需 1.5 GB，2 GB 内存机器依赖 swap，或改用 CI 构建后 `docker pull`。
+
+## 已完成的一次切换（2026-12-11）
+
+实际执行的顺序，出问题时照此逆推：
+
+```bash
+# 1) 停 systemd（保留单元）
+sudo systemctl stop studio && sudo systemctl disable studio
+
+# 2) 合并 WAL（切换前有 4.1 MB 未 checkpoint 的事务）
+sudo sqlite3 /var/lib/studio/studio.db "PRAGMA wal_checkpoint(TRUNCATE);"
+
+# 3) 起容器：数据挂回原路径，端口仍只对本机
+sudo docker run -d --name studio-app \
+  --restart always \
+  --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+  -p 127.0.0.1:8080:8080 \
+  -v /var/lib/studio:/data \
+  -v /opt/studio/uploads:/data/uploads \
+  -e TZ=Asia/Shanghai \
+  studio-app:1.1.0
+```
+
+验证项（全部通过）：健康检查 200、五个页面 200、上传图片 200（2 MB 实图）、
+闸门仍拦截业务 API、容器内 `/data` 与 `/data/uploads` 可写、
+数据计数与切换前一致（12 影棚 / 4 会员 / 4 场照单）、外网经隧道 200。
+
+### 日常运维
+
+```bash
+sudo docker ps --filter name=studio-app     # 状态
+sudo docker logs -f studio-app              # 日志
+sudo docker restart studio-app              # 重启
+curl -s localhost:8080/api/v1/health        # 探活
+```
+
+### 更新版本
+
+```bash
+# 构建（服务器编译需 2 GB swap；也可走 CI 出镜像）
+docker build -t studio-app:1.1.1 .
+docker save studio-app:1.1.1 | ssh ubuntu@<ip> 'sudo docker load'
+
+# 服务器替换
+sudo docker rm -f studio-app
+sudo docker run -d --name studio-app --restart always \
+  --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+  -p 127.0.0.1:8080:8080 -v /var/lib/studio:/data \
+  -v /opt/studio/uploads:/data/uploads -e TZ=Asia/Shanghai \
+  studio-app:1.1.1
+```
+
+### 回滚到 systemd
+
+```bash
+sudo docker rm -f studio-app
+sudo systemctl enable --now studio
+curl -s localhost:8080/api/v1/health
+```
+
+`/opt/studio/studio-server`、`/opt/studio/webapp`、`/opt/studio/docs` 均未删除，回滚可用。
+
