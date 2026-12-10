@@ -215,6 +215,7 @@ void mountOpsApi(Router router, AppContext ctx, {SessionStore? sessions}) {
             (r['device_model'] ?? '').toString().isEmpty ? '未知' : r['device_model'],
         // 人类可读：对象与详情（历史日志同样转换）
         'objectLabel': objectLabel(
+          action: '${r['action']}',
           entityType: '${r['entity_type']}',
           entityId: '${r['entity_id'] ?? ''}',
           before: r['before_json'] as String?,

@@ -125,7 +125,9 @@ void main() {
         {'slotId': 's4', 'shots': 1},
       ]),
     });
-    final id = B(await r.readAsString())['data']['id'] as String;
+    final rawCreate = await r.readAsString();
+    expect(r.statusCode, 200, reason: rawCreate);
+    final id = B(rawCreate)['data']['id'] as String;
     await post('/api/v1/track2/event-orders/$id/status', {'status': 'cancelled'}, true);
     expect(db.select("SELECT left_count FROM show_slot WHERE id='s1'").first['left_count'], 2);
     expect(db.select("SELECT left_count FROM show_slot WHERE id='s4'").first['left_count'], 2);
@@ -149,5 +151,21 @@ void main() {
       "SELECT COUNT(*) AS c FROM show_slot WHERE event_id='me' "
       "AND slot_date='2027-02-02' AND time_range='14:00'",
     ).first['c'], 1, reason: '已有时段不重复添加');
+  });
+
+test('新建展会自带的默认时段落在首日，不会混进其他天', () async {
+    final r = await post('/api/v1/admin/events',
+        {'name': '默认时段展会', 'date': '2027-03-01', 'endDate': '2027-03-03',
+         'pricePerShot': '20'},
+        true);
+    final rawCreate = await r.readAsString();
+    expect(r.statusCode, 200, reason: rawCreate);
+    final id = B(rawCreate)['data']['id'] as String;
+    final rows = db.select(
+      'SELECT slot_date, COUNT(*) AS c FROM show_slot WHERE event_id=? GROUP BY slot_date', [id],
+    );
+    expect(rows.length, 1, reason: '默认时段只应属于首日');
+    expect(rows.first['slot_date'], '2027-03-01');
+    expect(rows.first['c'], greaterThan(0));
   });
 }

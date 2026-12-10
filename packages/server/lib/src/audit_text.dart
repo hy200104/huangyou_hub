@@ -2,6 +2,12 @@ import 'dart:convert';
 
 /// 操作日志的人类可读格式化：后端统一输出中文对象名与动作描述，
 /// 前端只负责展示，历史日志同样走这里转换，不直接吐 JSON。
+/// 有些动作把子资源塞在同一行（如 show_event.show_slot），这里先归一到真正的对象
+String _entityOf(String action, String entityType) {
+  if (action.startsWith('show_event.show_slot')) return 'show_slot';
+  return entityType;
+}
+
 String entityTypeLabel(String t) => switch (t) {
       'booking' => '预约订单',
       'photo_order' => '正片订单',
@@ -72,7 +78,33 @@ String fieldLabel(String k) => switch (k) {
       'reason' => '原因',
       'decision' => '处理方式',
       'isMutual' => '互勉',
-      _ => '字段',
+      'endDate' => '结束日期',
+      'venue' => '场馆',
+      'city' => '城市',
+      'pricePerShotCents' => '每张单价',
+      'capacity' => '容纳人数',
+      'areaSqm' => '面积',
+      'note' => '备注说明',
+      'cost' => '费用',
+      'depositCents' => '定金',
+      'payCents' => '售价',
+      'totalTimes' => '次数',
+      'expiryMonths' => '有效期（月）',
+      'startTime' => '开始时间',
+      'endTime' => '结束时间',
+      'serviceName' => '服务名称',
+      'customerName' => '客户',
+      'slotDate' => '日期',
+      'timeRange' => '时段',
+
+      'active' => '启用状态',
+      'title' => '标题',
+      'content' => '内容',
+      'discountPercent' => '折扣',
+      'loginName' => '登录账号',
+      'role' => '角色',
+      'password' => '密码',
+      _ => '其他字段',
     };
 
 String channelLabel(String v) => switch (v) {
@@ -111,8 +143,9 @@ String objectLabel({
   required String entityId,
   String? before,
   String? after,
+  String action = '',
 }) {
-  final label = entityTypeLabel(entityType);
+  final label = entityTypeLabel(_entityOf(action, entityType));
   final a = _map(after);
   final b = _map(before);
   final no = (a['orderNo'] ?? b['orderNo'] ?? a['name'] ?? b['name'] ?? '').toString().trim();
@@ -132,10 +165,14 @@ String detailText({
   String? before,
   String? after,
 }) {
-  final label = entityTypeLabel(entityType);
+  final label = entityTypeLabel(_entityOf(action, entityType));
   final a = _map(after);
   final b = _map(before);
   final parts = <String>[];
+
+  if (action.startsWith('show_event.show_slot')) {
+    return parts.isEmpty ? '调整了$label的安排' : parts.join('；');
+  }
 
   for (final k in a.keys) {
     if (!b.containsKey(k)) continue;

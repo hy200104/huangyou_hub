@@ -78,11 +78,14 @@ void mountEventAdminApi(Router router, AppContext ctx, {SessionStore? sessions})
         if (withDefaults) {
           for (var i = 0; i < defaultSlotTimes.length; i++) {
             db.execute(
-              'INSERT INTO show_slot (id, event_id, time_range, total, left_count, sort_no) '
-              'VALUES (?,?,?,?,?,?)',
+              'INSERT INTO show_slot '
+              '(id, event_id, slot_date, time_range, total, left_count, sort_no) '
+              'VALUES (?,?,?,?,?,?,?)',
               [
                 'sl${DateTime.now().microsecondsSinceEpoch}$i',
                 newId,
+                // 默认时段属于展会首日，否则多天展会里会全部挤到第一天
+                date,
                 defaultSlotTimes[i],
                 defaultSlotCapacity,
                 defaultSlotCapacity,

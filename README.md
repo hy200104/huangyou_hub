@@ -1,150 +1,361 @@
-# 影棚预约营业登记系统 v1.5
+# 尘光映画 · 摄影预约与会员管理系统
 
-跨平台（macOS / Windows / iOS / Android）影棚预约 + 会员次卡 + 核销 + 记账。
+单店摄影工作室的在线预约、会员次卡与双轨记账系统：Dart 后端 + React 前端，一个进程、一个 SQLite 文件，浏览器即可使用。
 
-## 架构：一个进程 + 一个数据库 + 浏览器
+**版本**：v1.1 ｜ **线上地址**：<https://huangyou.win> ｜ **许可证**：[MIT](LICENSE)
+
+## 项目简介
+
+摄影工作室的日常经营横跨三件互相关联的事：**卖时间**（影棚时段、正片档期、展会拍摄）、**卖次数**（会员充值次卡）、**记账**（定金、收款、退款、日结）。用纸质本或表格管理时，这三件事的口径经常对不上：充值的钱被当成收入、定金退了但日结没减、次卡扣了但批次没动。
+
+本项目把它们放进同一个服务进程和同一个数据库里，用代码固化业务规则：
+
+- **充值与定金不是收入**，只有核销那一刻才确认营业收入，因此系统同时输出「现金流」和「营业收入」两个口径。
+- **定金规则写死在代码里**：拍摄日前第 7 天（含当天）取消全额退，不做人工判断。
+- **次卡按批次管理**：核销先扣最早到期批次，有效期 12 个月，过期作废。
+- **三条业务线独立核算**：影棚次卡 / 正片 / 展会各自记账，互不干扰。
+
+面向两类使用者：顾客用浏览器自助预约、查订单；店家在后台开单、收款、核销、看日结。
+
+## 界面预览
+
+| 顾客端 · 场照多天预约 | 后台 · 数据看板 |
+|---|---|
+| ![场照多天预约](docs/screenshots/03-event-multiday.png) | ![数据看板](docs/screenshots/06-admin-dashboard.png) |
+
+| 顾客端 · 首页 | 后台 · 操作日志 |
+|---|---|
+| ![首页](docs/screenshots/01-home.png) | ![操作日志](docs/screenshots/08-admin-audit.png) |
+
+其余截图见 [docs/screenshots/](docs/screenshots/)：影棚列表、会员充值、我的订单、展会与时段管理、用户管理、日结。
+
+## 功能特性
+
+### 顾客端
+
+| 功能 | 说明 |
+|---|---|
+| 影棚预约 | 按日期条选天、按时段选档，每档 2 小时；下单需填联系人与手机号 |
+| 正片预约 | 按服务类型、日期、起止时间下单，可选服装、参考样片 |
+| 展会拍摄预约 | 支持多天展会：日期条切换每天时段，可按天多选一次下单，**每一天分别填写角色** |
+| 会员充值 | 选择充值套餐自助下单，扫码付款后自动到账 |
+| 我的预约/订单 | 手机号 + 4 位取件码查询全部单据（预约、正片、场照、充值记录） |
+| 人机验证 | 全站强制 Turnstile 验证，通过后 12 小时内不再打扰 |
+| 隐私与条款 | `/privacy` 提供隐私政策与免责条款 |
+
+### 管理后台
+
+| 功能 | 说明 |
+|---|---|
+| 仪表盘 | 今日收入、待办红点、日结入口 |
+| 待办中心 | 待确认、待收款、待退款的单据汇总 |
+| 影棚管理 | 影棚增删改、封面图上传、单价与容量配置 |
+| 正片/场照管理 | 展会按天排时段、一键套用到其他天；订单按状态收敛操作按钮（待确认 / 已确认 / 已完成） |
+| 会员管理 | 会员列表、明细、冻结、次数调整 |
+| 充值套餐与活动 | 套餐档位、促销活动配置 |
+| 用户管理 | 用户列表含**注册通道/会员身份**（场照/正片、预约影棚、未知） |
+| 日结 | 按本地时区切分，现金流与营业收入分开出数 |
+| 操作日志 | 对象与详情统一中文描述（如「将预约订单状态从「待确认」改为「已确认」」），登录日志记录设备名、操作系统、机型 |
+| 系统配置 | 店铺信息、支付、人机验证、会话策略等 |
+
+### 系统能力
+
+- **服务端强校验**：所有规则以后端为准，前端提示只是体验层。
+- **全站闸门**：未通过人机验证时，页面只返回验证页，业务 API 统一返回 `401` JSON，直填 URL 或直接调接口都绕不过。
+- **AOT 单文件部署**：`dart compile exe` 产物约 10 MB，无需在服务器安装运行时。
+- **数据库自动迁移**：启动时按 `docs/migrations/*.sql` 顺序执行，已执行记录在 `schema_migration` 表。
+
+## 技术栈与架构
+
+| 层 | 选型 |
+|---|---|
+| 语言 | Dart 3（SDK 约束 `^3.0.0`） |
+| HTTP | `shelf` + `shelf_router` + `shelf_static` |
+| 数据库 | SQLite（`sqlite3` 包，同步 API） |
+| 加密 | `crypto`（PBKDF2-SHA256）、`pointycastle`、`qr` |
+| 前端 | React 18 + TypeScript 5 + `react-router-dom` 6 + `lucide-react` |
+| 前端构建 | esbuild（`webapp/scripts/build.cjs`，无 Vite/Webpack） |
+| 部署 | systemd + Cloudflare Tunnel + Cloudflare 边缘证书 |
 
 ```
-┌────────────────────────────────────────────┐
-│  Dart 服务（shelf），跑在收银那台电脑上      │
-│  ├─ packages/domain     业务规则（纯函数）   │
-│  ├─ packages/data_local SQLite 读写          │
-│  └─ packages/server     HTTP + 服务端渲染页面 │
-└───────────────┬────────────────────────────┘
-                │ http://localhost:8080
-                ▼
-   Safari / Chrome / 手机浏览器 —— 同一个地址，四个平台
+┌───────────────────────────────────────────────┐
+│ 浏览器（React SPA）                            │
+│   顾客端 /admin 之外的全部页面                  │
+│   后台 /admin/*                                │
+└──────────────┬────────────────────────────────┘
+               │ HTTPS（Cloudflare 隧道 → 127.0.0.1:8080）
+               ▼
+┌───────────────────────────────────────────────┐
+│ studio-server（Dart AOT 单文件进程）           │
+│  ├─ src/app.dart        外壳：闸门 → 鉴权 → 路由│
+│  ├─ modules/api/*       JSON API（/api/v1/*）  │
+│  ├─ src/db.dart         建表 + 迁移 + 配置      │
+│  └─ package:studio_domain / data_local         │
+└──────────────┬────────────────────────────────┘
+               ▼
+        SQLite（studio.db）
 ```
 
-- **桌面端**：不做 Flutter，直接浏览器打开。Mac / Windows 都一样。
-- **手机端**：不装 App，手机连同一个 Wi-Fi 打开局域网地址（如 `http://192.168.1.189:8080`）。
-- **没有前端构建步骤**：服务端渲染 HTML + 几十行原生 JS，收银机再旧也能跑。
-- **业务计算全在服务端**：浏览器只负责显示，客户端算错也不会把账算错。
-- **以后上云**：把进程挪到云服务器即可，界面一行不用改。
+- 后端同时承担 API 与静态资源托管：`STUDIO_WEBAPP_DIR` 指向构建产物目录，非 API 路径回落到 SPA 的 `index.html`。
+- 业务规则放在 `packages/domain`（纯函数），SQLite 读写在 `packages/data_local`，两者均可独立测试。
 
-## 已定稿的业务规则
+## 目录结构
 
-| # | 规则 |
+```
+studio-app/
+├── packages/
+│   ├── domain/          业务规则（定金、充值换算、核销扣次）
+│   ├── data_local/      SQLite 读写与仓储实现
+│   └── server/          HTTP 服务（bin/server.dart 为入口）
+│       ├── bin/
+│       ├── lib/src/         外壳、鉴权、数据库、日志、闸门
+│       ├── lib/modules/     模块：api / intake / pay / webapp
+│       └── test/            32 个测试文件
+├── webapp/              React + TypeScript 前端
+│   ├── src/pages/       顾客端页面
+│   ├── src/pages/admin/ 后台页面
+│   ├── src/services/    API 适配层（backend.ts）
+│   ├── scripts/         构建、预览、冒烟与检查脚本
+│   └── dist/            构建产物（部署时上传）
+├── docs/
+│   ├── 01~14 设计文档、PAYMENT.md、REDEPLOY.md、TURNSTILE.md
+│   ├── schema.sql       基线表结构
+│   └── migrations/      增量迁移（001 起，按序自动执行）
+├── deploy/              install.sh、studio.service、cloudflared、运维脚本
+├── tool/                serve.sh、test.sh、deploy.sh
+├── tests/               smoke_test.py（Python 冒烟）
+└── scripts/             字体与图标生成辅助脚本
+```
+
+## 安装
+
+### 本地运行所需
+
+| 依赖 | 说明 |
 |---|---|
-| 1 | 定金：**拍摄日前 7 天（含第 7 天当天）**可全额退，7 天内不退；**退款无手续费** |
-| 2 | 充值**金额全额换算成次数**，档次自定义，**有效期 1 年** |
-| 3 | 结算模式**定尾 / 全款二选一**，开单时选定，不能混 |
-| 4 | **不赠送金额**，没有余额账户 |
-| 5 | **单店**经营 |
-| 6 | 次数不够时**允许现金补差** |
+| Dart SDK | 工作区内置 `.toolchain/dart-sdk`，`tool/serve.sh` 与 `tool/test.sh` 会自动使用它 |
+| Node.js | 仅在构建前端时需要 |
+| SQLite | 无需单独安装，由 `sqlite3` 包直连数据库文件 |
 
-## 文档地图
-
-| 文件 | 内容 |
-|---|---|
-| [docs/01-技术选型.md](docs/01-技术选型.md) | 四端框架对比（结论：Flutter）、各方案代价 |
-| [docs/02-需求规格与业务规则.md](docs/02-需求规格与业务规则.md) | 四大模块规则、定金退还规则、记账口径 |
-| [docs/03-数据模型.md](docs/03-数据模型.md) | 20 张表、批次模型、事务边界、12 条不变量 |
-| [docs/04-架构与部署.md](docs/04-架构与部署.md) | 路线 A：单机版架构、Repository 抽象、上云三条路径、备份 |
-| [docs/05-腾讯文档做后端-可行性方案.md](docs/05-腾讯文档做后端-可行性方案.md) | **路线 T：事件账本设计、三条硬约束的绕过、风险清单** |
-| [docs/schema.sql](docs/schema.sql) | 可执行 SQLite DDL（20 表 + 4 视图） |
-| [docs/seed.sql](docs/seed.sql) | 初始化：单店、示例档次/影棚/项目、16 项配置 |
-| [tests/smoke_test.py](tests/smoke_test.py) | 全链路 + 定金 7 个边界用例 + 推送幂等，已通过 |
-| [spike/verify.py](spike/verify.py) | **腾讯文档实测脚本：6 项探测 + 自动结论** |
-| [spike/README.md](spike/README.md) | 怎么注册应用、建表、跑脚本（20 分钟） |
-| [docs/06-OCI部署.md](docs/06-OCI部署.md) | 部署到 Oracle 云（免费额度、安全清单、HTTPS、备份） |
-| [docs/07-Cloudflare部署.md](docs/07-Cloudflare部署.md) | Cloudflare 隧道 / Access 门禁 / 为什么不用 Workers |
-| [docs/08-服务器选型.md](docs/08-服务器选型.md) | 云主机/云服务器怎么选、备案的影响、规格建议 |
-| [docs/09-客户登记.md](docs/09-客户登记.md) | 客户自助登记：流程、防刷、个保法合规 |
-| [docs/10-绑定域名.md](docs/10-绑定域名.md) | 绑定自有域名、免备案方案、二维码固定化 |
-| [docs/11-模块化架构.md](docs/11-模块化架构.md) | 底座 + 并列模块、怎么加新模块 |
-| [docs/12-前端接入真实后端.md](docs/12-前端接入真实后端.md) | JSON API 清单、余额 vs 次卡的决策点 |
-| [docs/13-双轨结算.md](docs/13-双轨结算.md) | 双轨结算架构：影棚次卡 / 正片场照独立账本 |
-| [docs/14-上线记录.md](docs/14-上线记录.md) | **线上地址、部署形态、构建命令** |
-| [deploy/](deploy/) | 一键安装、systemd、Caddy、Cloudflare 隧道、备份与心跳 |
-| [packages/README.md](packages/README.md) | 代码包结构、已固化的规则、设计取舍 |
-| [tool/serve.sh](tool/serve.sh) | 启动 Web 服务 |
-| [tool/test.sh](tool/test.sh) | 跑全部测试 |
-
-## 三句话结论
-
-1. **技术选型**：用 **Flutter**。四端官方稳定支持，一套 Dart 代码；`domain` 层（充值换算、核销扣次、定金规则）单独成包，将来上云时前端后端共用同一份。**Electron 出不了 iOS/Android，直接排除。**
-
-2. **腾讯文档定位**：只写不读的**报表层**，不是数据库。当库用会丢更新（无事务）、授权走不通（需公网 https 回调）、额度也不够（2 万次/应用）。P1 先做「导出 xlsx」，零成本覆盖 90% 需求。
-
-3. **记账核心**：**充值和定金都不是收入**。充值进的是"预收次数"，定金进的是"预收负债"，只有**核销那一刻**才确认营业收入。系统出三张表：《日收款》（现金流，老板看）、《日营业收入》（核销口径，会计看）、《储值负债》（未消耗次数，提醒别把客人的钱当利润）。
-
-## 快速验证
+若 `.toolchain` 不存在，可重新下载（macOS 示例）：
 
 ```bash
-cd docs && sqlite3 studio.db < schema.sql && sqlite3 studio.db < seed.sql
-cd .. && python3 tests/smoke_test.py
+mkdir -p .toolchain && cd .toolchain
+curl -L -o dart.zip https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-macos-$(uname -m | sed 's/x86_64/x64/')-release.zip
+unzip -q dart.zip && rm dart.zip
 ```
 
-预期输出：
-
-```
-定金退款边界（拍摄日 2025-03-15｜7 天｜含边界｜无手续费）：
-  2025-03-07  ✅ 可退 200.00 元       提前 8 天
-  2025-03-08  ✅ 可退 200.00 元       第 7 天当天 —— 含边界，可退
-  2025-03-09  ❌ 不退                第 8 天 —— 不退
-【会员卡】剩余次数 : 9 次
-【现金流】今日合计 : 2600.0 元 = 充值2000 + 定金200 + 定金200 + 补差400 - 退定金200
-【营业收入】今日   : 800.0 元 = 核销单原价（不是充值额）
-储值负债（未消耗）: 9 次 / 1800.0 元
-✅ 全部断言通过
-```
-
-## 开发进度
-
-```
-✅ 设计文档      docs/01~05
-✅ 数据库        schema.sql（20 表）+ seed.sql（16 项配置）+ Python 冒烟测试
-✅ 业务规则层    packages/domain      53 个单元测试
-✅ 本地数据层    packages/data_local  13 个集成测试（跑真实 SQLite）
-✅ Web 服务      packages/server      13 个 HTTP 测试（6 业务 + 7 鉴权）
-✅ 登录鉴权      PBKDF2-SHA256 12 万轮 + 会话 Cookie + 401/302 拦截
-✅ 云部署物      deploy/ 一键安装、systemd、Caddy HTTPS、每日备份、防空闲回收
-⬜ 待补          日结锁定、xlsx 导出、多店员账号、腾讯文档推送
-```
-
-## 怎么跑
+### 拉取依赖
 
 ```bash
-./tool/serve.sh      # 启动服务，浏览器打开 http://localhost:8080
-./tool/test.sh       # 跑全部测试
+# 后端
+cd packages/server && dart pub get
+
+# 前端
+cd webapp && npm install   # 或 pnpm install
 ```
 
-首次访问自动建库，并**要求你先设置管理员密码**——不设完，系统不放任何人进去。
-之后每次打开都要登录（会话 12 小时）。
+## 快速开始
 
-已验证的完整链路（真实 curl 打真服务器）：
-
-```
-建档 → 充值 2000 得 10 次 → 预约 3/5 写真 800 元 → 收定金 200
-     → 核销：抵扣定金 200 + 扣 1 次 + 现金 400
-     → 日结：现金流 2,600.00 ｜ 营业收入 800.00 ｜ 未消耗 9 次 / 1,800.00 元
+```bash
+./tool/serve.sh
 ```
 
-和 Python 冒烟测试的数字完全一致。
+启动后终端会打印监听地址、局域网地址、数据库路径与生效时区：
 
-已固化的规则（都有测试守着）：
+```
+影棚营业系统已启动
+  监听：  0.0.0.0:8080
+  本机：  http://localhost:8080
+  数据库：/path/to/studio-app/data/studio.db
+  时区：  CST (UTC+08:00) —— 日结按这个时区切分
+```
 
-| 规则 | 位置 | 测试 |
+首次访问会自动建库、灌入示例数据，并要求**先设置管理员密码**；不设密码系统不放行任何后台页面。之后会话有效期默认 12 小时。
+
+### 构建并接入前端
+
+```bash
+cd webapp
+npm run build      # 输出到 webapp/dist
+```
+
+后端通过 `STUDIO_WEBAPP_DIR` 找到构建产物目录，未设置时默认 `/opt/studio/webapp`。
+
+## 使用示例
+
+### 健康检查与公开配置
+
+```bash
+curl http://localhost:8080/api/v1/health
+curl http://localhost:8080/api/v1/public/config
+curl http://localhost:8080/api/v1/public/studios
+```
+
+### 登录后台
+
+```bash
+# 首次初始化（无账号时设置老板密码）
+curl -X POST http://localhost:8080/api/v1/login \
+  -d "password=你的密码&password2=你的密码"
+
+# 白名单账号登录
+curl -X POST http://localhost:8080/api/v1/login \
+  -d "loginName=账号&password=密码"
+```
+
+登录成功后返回 `Set-Cookie: studio_sid=...`，后续管理接口带上该 Cookie。
+
+### 顾客自助查询
+
+```bash
+curl -X POST http://localhost:8080/api/v1/orders/lookup \
+  -d "phone=13800000000&pin=1234"
+```
+
+返回该手机号下的影棚预约、正片、场照与充值记录。
+
+### 场照多天预约
+
+```bash
+curl -X POST http://localhost:8080/api/v1/track2/event-orders \
+  -d 'customerName=张三' -d 'phone=13800000000' -d 'cosName=CN' \
+  -d 'items=[{"slotId":"s1","series":"雷神","shots":2},{"slotId":"s2","series":"钟离","shots":1}]'
+```
+
+`items` 中每一项对应一天的一个时段；`series`（角色）逐天必填，`shots` 取值 1–99 的整数，缺省 4。
+
+## 配置说明
+
+### 环境变量
+
+| 变量 | 默认值 | 说明 |
 |---|---|---|
-| 定金 7 天含边界、无手续费 | `deposit.dart` | 10 个边界用例 |
-| 金额→次数换算、四舍五入到分 | `recharge.dart` | 含 1000元/3次 = 333.33 |
-| 有效期 +12 个月、月末对齐 | `recharge.dart` | 1月31日+1月 = 2月28日 |
-| 核销先扣最早到期批次 | `times_batch.dart` | 跨批次拆分 |
-| 次数+现金补差、金额必须勾稽 | `settle.dart` | 差 1 分都会被拦 |
-| 全款模式不得带定金 | `settle.dart` | 引擎 + 数据库双重 |
-| 一次预约只能核销一次 | `schema.sql` 唯一索引 | 第二次抛异常 |
-| 核销失败整体回滚 | `local_repository.dart` | 次数不被误扣 |
+| `PORT` | `8080` | 监听端口 |
+| `BIND` | 全部 IPv4 | 设为 `127.0.0.1` 时只监听本机，由反向代理/隧道对外 |
+| `STUDIO_DB` | 内存库 | SQLite 文件路径；不设置则重启即清空 |
+| `STUDIO_DOCS_DIR` | `docs` | 迁移脚本目录，启动时按序执行 `migrations/*.sql` |
+| `STUDIO_WEBAPP_DIR` | `/opt/studio/webapp` | 前端构建产物目录 |
+| `STUDIO_UPLOAD_DIR` | 待补充 | 上传文件（影棚封面、收款码）存放目录 |
+| `STUDIO_LEGACY_UI` | `0` | 设为 `1` 时禁用 SPA，回落到服务端渲染页面 |
+| `STUDIO_SECRET_KEY` / `STUDIO_SECRET_KEY_FILE` | 待补充 | 敏感配置（如支付密钥）加密存储所用密钥 |
 
-## 下一步
+### 数据库配置项（`config` 表）
 
-**P1 收尾（约 3~5 天）**：
+| 键 | 说明 |
+|---|---|
+| `shop_name`、`shop_phone`、`shop_address`、`shop_lat`、`shop_lng` | 店铺信息，用于页面页脚与联系入口 |
+| `photo_service_name`、`photo_price_cents` | 正片服务名称与参考单价 |
+| `pay_notice` | 收款页提示文案 |
+| `session_hours` | 后台会话有效期（小时），默认 12 |
+| `cookie_secure` | `1` 时 Cookie 带 `Secure`（要求 HTTPS） |
+| `cors_origin` | 允许跨域调用 API 的来源 |
+| `turnstile_enabled` | `1` 开启全站人机验证 |
+| `turnstile_site_key`、`turnstile_secret` | Cloudflare Turnstile 密钥；任一为空时不启用闸门 |
+| `gate_pass_hours` | 验证通过票据有效期（小时），默认 12 |
+| `upload_dir` | 上传目录（与 `STUDIO_UPLOAD_DIR` 对应） |
 
-1. 日结锁定（日结后当日单据不可改）
-2. xlsx 导出（会计直接拖进腾讯文档）
-3. 预约日历视图（现在是列表，日历更直观）
-4. 打印小票（`window.print()` + 打印样式）
+支付相关的配置与回调说明见 [docs/PAYMENT.md](docs/PAYMENT.md)，人机验证见 [docs/TURNSTILE.md](docs/TURNSTILE.md)。
 
-**P2**：腾讯文档自动推送、过期批次定时清理、权限与审计。
+## API 说明
 
-> 移动端不用单独开发——手机浏览器打开同一个地址即可。
+所有接口以 `/api/v1` 为前缀，返回统一 JSON 结构：成功 `{"ok":true,"data":...}`，失败 `{"ok":false,"error":{"code":"...","message":"..."}}`。
+
+| 分类 | 代表接口 | 鉴权 |
+|---|---|---|
+| 健康与闸门 | `GET /health`、`GET /gate/status`、`POST /gate/verify` | 公开 |
+| 公开数据 | `GET /public/config`、`GET /public/studios`、`GET /public/recharge` | 公开（受闸门约束） |
+| 顾客下单 | `POST /track2/photo-orders`、`POST /track2/event-orders`、`POST /bookings` | 公开 |
+| 顾客查询 | `POST /orders/lookup`（手机号 + 取件码） | 公开 |
+| 会员 | `POST /member/login`、`GET /member/me`、`GET /member/bookings` | 会员会话 |
+| 员工登录 | `POST /login`、`POST /logout`、`GET /me` | — |
+| 后台业务 | `/bookings`、`/studios`、`/members`、`/admin/events`、`/admin/recharges`、`/admin/config`、`/admin/audit`、`/admin/dayclose`、`/admin/todos` | 员工会话 |
+| 收款 | `POST /track2/photo-orders/<id>/collect`、`POST /track2/event-orders/<id>/collect` | 员工会话 |
+
+未登录访问受保护接口返回 `401`；未通过人机验证访问任何业务接口返回 `401` 且 `error.code = gate_required`。
+
+## 开发与测试
+
+### 后端
+
+```bash
+./tool/test.sh          # 依次跑 packages/domain、data_local、server 的 analyze + test
+cd packages/server && dart test           # 单跑服务端
+cd packages/server && dart test test/xxx_test.dart   # 跑单个文件
+dart analyze            # 静态检查
+```
+
+服务端目前有 32 个测试文件，覆盖业务规则、鉴权、闸门、双轨记账、多天场照、日志中文描述等场景。
+
+### 前端
+
+```bash
+cd webapp
+npm run typecheck       # tsc --noEmit
+npm run build           # esbuild 打包到 dist
+npm run dev             # 监听模式
+```
+
+`webapp/scripts/` 下另有若干基于 jsdom 的检查脚本（`mobile-check.cjs`、`event-form-check.cjs`、`admin-route-check.mjs` 等），用于在无浏览器环境下验证页面渲染与交互。
+
+### 数据库迁移
+
+新增迁移文件放在 `docs/migrations/`，命名保持 `NNN_描述.sql` 递增；服务启动时自动执行未应用的文件，记录写入 `schema_migration` 表。已上线的迁移不要改动内容。
+
+## 部署
+
+```bash
+./tool/deploy.sh ubuntu@<服务器IP> --key ~/.ssh/id_ed25519
+```
+
+脚本会在服务器上执行 `deploy/install.sh`：安装系统依赖（含 `libsqlite3`）、`dart compile exe` 编译 AOT 单文件、写入 `/etc/systemd/system/studio.service`、建库并启动。
+
+线上形态（详见 [deploy/DEPLOYED.md](deploy/DEPLOYED.md)）：
+
+| 项 | 值 |
+|---|---|
+| 进程 | `studio.service`（systemd，开机自启，`Restart=always`） |
+| 监听 | `127.0.0.1:8080`（仅本机，外网走隧道） |
+| 数据库 | `/var/lib/studio/studio.db` |
+| 程序 | `/opt/studio/studio-server`（AOT 单文件） |
+| 外网入口 | Cloudflare Tunnel + 边缘证书，域名见部署记录 |
+| 时区 | 服务内固定 `TZ=Asia/Shanghai`，日结按此时区切分 |
+
+迁移到新服务器的方法见 [docs/REDEPLOY.md](docs/REDEPLOY.md)。
+
+## 项目结构补充：截图与文档
+
+| 位置 | 内容 |
+|---|---|
+| [docs/screenshots/](docs/screenshots/) | 顾客端与后台界面截图（1440×1000，2 倍图） |
+| [docs/PAYMENT.md](docs/PAYMENT.md) | 支付接入与退款口径 |
+| [docs/TURNSTILE.md](docs/TURNSTILE.md) | 人机验证配置与排障 |
+| [docs/REDEPLOY.md](docs/REDEPLOY.md) | 迁移到新服务器的完整步骤 |
+| [deploy/DEPLOYED.md](deploy/DEPLOYED.md) | 当前线上实例形态记录 |
+
+## 常见问题
+
+**Q：为什么日结金额和微信收款对不上？**
+现金流与营业收入是两个口径：充值进的是预收次数，定金进的是预收负债，只有核销才确认收入。两表都能看，但要按同一口径比较。
+
+**Q：手机能直接用吗？**
+能。手机浏览器访问同一地址即可，系统没有独立 App。
+
+**Q：打开页面只有「人机验证」？**
+站点开启了全站闸门（`turnstile_enabled=1`），通过验证后 12 小时内不再打扰。若 Turnstile 不可达导致进不去，可把该配置置 `0` 临时关闭闸门。
+
+**Q：换服务器要不要改域名解析？**
+不需要。DNS 指向 Cloudflare 隧道 UUID，切换服务器只需在新机器上安装隧道服务。
+
+**Q：老订单没有角色/设备信息怎么显示？**
+迁移会按已有单据回填；无法判断的一律显示「未知」，不会报错。
+
+## 贡献指南
+
+待补充（当前仓库无 `CONTRIBUTING.md`，尚未约定分支策略、提交信息规范与评审流程）。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 尘光映画摄影工作室
+
+可自由使用、修改、分发与商用，保留版权声明与许可声明即可。
