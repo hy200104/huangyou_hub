@@ -68,6 +68,8 @@ abstract interface class StudioRepository {
     required PayChannel channel,
     required String operatorId,
     DateTime? now,
+    /// 幂等键：同一键只落一张充值单（防管理后台双击重复充值）
+    String? idempotencyKey,
   });
 
   /// 撤销充值：要求该笔产生的次数一次都没用过

@@ -79,6 +79,7 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
             plan: plan,
             channel: PayChannel.fromDb(f['channel'] ?? 'wechat'),
             operatorId: staff,
+            idempotencyKey: (f['requestId'] ?? '').trim(),
           );
       return ok({
         'memberId': id,

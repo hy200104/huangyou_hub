@@ -111,6 +111,7 @@ Database openStudioDb({String? path, String? docsDir}) {
   _ensureColumn(db, 'recharge_order', 'contact_name', 'TEXT');
   _ensureColumn(db, 'recharge_order', 'confirm_code', 'TEXT');
   _ensureColumn(db, 'recharge_order', 'paid_at', 'TEXT');
+  _ensureColumn(db, 'recharge_order', 'idempotency_key', 'TEXT');
   _ensureColumn(db, 'recharge_order', 'confirmed_by', 'TEXT');
   _relaxRechargeMember(db);
   _ensureColumn(db, 'member', 'pin_plain', 'TEXT');
@@ -451,6 +452,9 @@ void _ensureIndexes(Database db) {
     // 充值单：后台待确认列表、按手机号查重
     'CREATE INDEX IF NOT EXISTS idx_recharge_status ON recharge_order(store_id, status)',
     'CREATE INDEX IF NOT EXISTS idx_recharge_phone ON recharge_order(phone)',
+    // 管理后台充值防重复点击：同一个 requestId 只允许一张单
+    'CREATE UNIQUE INDEX IF NOT EXISTS uq_recharge_idem ON recharge_order(store_id, idempotency_key) '
+        "WHERE idempotency_key IS NOT NULL",
     // 场照订单
     'CREATE INDEX IF NOT EXISTS idx_event_order_status ON event_order(store_id, status)',
     // 一个手机号一个取件码：码在门店内全局唯一

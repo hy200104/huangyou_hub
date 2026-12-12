@@ -51,6 +51,9 @@ export default function MemberAdmin() {
   const [pinTarget, setPinTarget] = useState<User | null>(null)
   const [pinValue, setPinValue] = useState('')
   const [rechargeTarget, setRechargeTarget] = useState<User | null>(null)
+  /** 每次打开充值弹窗生成一次，后端凭它防双击重复落单 */
+  const [rechargeReqId, setRechargeReqId] = useState('')
+  const [recharging, setRecharging] = useState(false)
   const [planId, setPlanId] = useState('')
   const [customPay, setCustomPay] = useState('')
   const [customTimes, setCustomTimes] = useState('')
@@ -117,7 +120,10 @@ export default function MemberAdmin() {
       key: 'op', title: '操作', render: (u) => (
         <div className="actions">
           <Button size="xs" variant="ghost" onClick={() => setDetail(u)}>详情</Button>
-          <Button size="xs" onClick={() => { setRechargeTarget(u); setPlanId(''); setCustomPay(''); setCustomTimes('') }}>充值</Button>
+          <Button size="xs" onClick={() => {
+            setRechargeTarget(u); setPlanId(''); setCustomPay(''); setCustomTimes('')
+            setRechargeReqId(crypto.randomUUID())
+          }}>充值</Button>
           <Button size="xs" variant="ghost" onClick={() => { setAdjustTarget(u); setAdjustDelta(''); setAdjustWhy('') }}>调次数</Button>
           <Button size="xs" variant="ghost" onClick={() => { setPinTarget(u); setPinValue('') }}>取件码</Button>
           <Button
@@ -463,17 +469,22 @@ export default function MemberAdmin() {
         onClose={() => setRechargeTarget(null)}
         footer={<>
           <Button variant="ghost" onClick={() => setRechargeTarget(null)}>取消</Button>
-          <Button onClick={async () => {
-            if (!rechargeTarget) return
+          <Button loading={recharging} onClick={async () => {
+            if (!rechargeTarget || recharging) return
+            setRecharging(true)
             try {
               const r = planId
-                ? await backendMembers.recharge(rechargeTarget.id, { planId, channel })
+                ? await backendMembers.recharge(rechargeTarget.id,
+                    { planId, channel, requestId: rechargeReqId })
                 : await backendMembers.recharge(rechargeTarget.id, {
-                    pay: Number(customPay), times: Number(customTimes), months: 12, channel,
+                    pay: Number(customPay), times: Number(customTimes), months: 12,
+                    channel, requestId: rechargeReqId,
                   })
               toast.push(`充值成功：+${r.timesAdded} 次，有效期至 ${r.expiryDate}，现有 ${r.timesBalance} 次`)
               setRechargeTarget(null); loadMembers(); loadStats()
-            } catch (e) { toast.push((e as Error).message, 'err') }
+            } catch (e) { toast.push((e as Error).message, 'err') } finally {
+              setRecharging(false)
+            }
           }}>确认充值</Button>
         </>}>
         {rechargeTarget && (

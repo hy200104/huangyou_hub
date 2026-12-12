@@ -306,7 +306,10 @@ export const backendMembers = {
       memberId: string; isNewMember: boolean; pin: string | null
       timesAdded: number; expiryDate: string; timesBalance: number
     }>('/api/v1/public/recharge', f),
-  recharge: (id: string, f: { planId?: string; pay?: number; times?: number; months?: number; channel?: string }) =>
+  recharge: (id: string, f: {
+    planId?: string; pay?: number; times?: number; months?: number
+    channel?: string; requestId?: string
+  }) =>
     post<{ timesAdded: number; expiryDate: string; timesBalance: number }>(
       `/api/v1/members/${id}/recharge`, f),
   adjust: (id: string, delta: number, reason: string) =>

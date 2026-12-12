@@ -157,6 +157,7 @@ CREATE TABLE recharge_order (
     status           TEXT NOT NULL DEFAULT 'paid'
                      CHECK (status IN ('pending','paid','revoked')),
     phone            TEXT,                                -- 下单手机号（确认到账前就要能联系）
+    idempotency_key  TEXT,                                -- 幂等键：同一 requestId 只落一单
     contact_name     TEXT,
     confirm_code     TEXT,                                -- 顾客付款备注用的短码
     paid_at          TEXT,

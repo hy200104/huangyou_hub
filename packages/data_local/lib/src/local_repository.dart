@@ -85,8 +85,16 @@ class LocalRepository implements StudioRepository {
     required PayChannel channel,
     required String operatorId,
     DateTime? now,
+    String? idempotencyKey,
   }) async {
     final at = now ?? _clock();
+
+    // 幂等：同一键已成功落单，直接返回同一结果，不重复开卡加次数
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      final existing = _draftByIdempotency(idempotencyKey);
+      if (existing != null) return existing;
+    }
+
     final orderId = newId();
     final draft = RechargeMath.build(
       memberId: memberId,
@@ -95,30 +103,32 @@ class LocalRepository implements StudioRepository {
       createdAt: at,
     );
 
-    _tx(() {
-      _ensureCard(memberId);
+    try {
+      _tx(() {
+        _ensureCard(memberId);
 
-      db.execute(
-        'INSERT INTO recharge_order (id, order_no, store_id, member_id, plan_id, '
-        'pay_cents, total_times, unit_value_cents, expiry_date, pay_channel, '
-        'status, operator_id, created_at) '
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [
-          orderId,
-          orderNo('R', at, _nextSeq('R', at)),
-          storeId,
-          memberId,
-          _planExists(plan.id) ? plan.id : null,
-          draft.payCents,
-          draft.times,
-          draft.unitValueCents,
-          fmtDate(draft.expiryDate),
-          channel.dbValue,
-          'paid',
-          operatorId,
-          fmtDateTime(at),
-        ],
-      );
+        db.execute(
+          'INSERT INTO recharge_order (id, order_no, store_id, member_id, plan_id, '
+          'pay_cents, total_times, unit_value_cents, expiry_date, pay_channel, '
+          'status, operator_id, created_at, idempotency_key) '
+          'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          [
+            orderId,
+            orderNo('R', at, _nextSeq('R', at)),
+            storeId,
+            memberId,
+            _planExists(plan.id) ? plan.id : null,
+            draft.payCents,
+            draft.times,
+            draft.unitValueCents,
+            fmtDate(draft.expiryDate),
+            channel.dbValue,
+            'paid',
+            operatorId,
+            fmtDateTime(at),
+            idempotencyKey == null || idempotencyKey.isEmpty ? null : idempotencyKey,
+          ],
+        );
 
       final batchId = newId();
       db.execute(
@@ -166,9 +176,36 @@ class LocalRepository implements StudioRepository {
         isExternal: true,
         at: at,
       );
-    });
+      });
+    } on SqliteException catch (_) {
+      // 并发双击：唯一索引挡下第二个请求，把先落库那单返回给前端
+      final existing = idempotencyKey == null || idempotencyKey.isEmpty
+          ? null
+          : _draftByIdempotency(idempotencyKey);
+      if (existing != null) return existing;
+      rethrow;
+    }
 
     return draft;
+  }
+
+  /// 按幂等键找回已有充值单，还原成与首次返回一致的草稿
+  RechargeDraft? _draftByIdempotency(String key) {
+    final rows = db.select(
+      'SELECT id, member_id, pay_cents, total_times, unit_value_cents, expiry_date '
+      'FROM recharge_order WHERE store_id=? AND idempotency_key=?',
+      [storeId, key],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return RechargeDraft(
+      memberId: r['member_id'] as String,
+      rechargeOrderId: r['id'] as String,
+      payCents: r['pay_cents'] as int,
+      times: r['total_times'] as int,
+      unitValueCents: r['unit_value_cents'] as int,
+      expiryDate: DateTime.parse(r['expiry_date'] as String),
+    );
   }
 
   @override

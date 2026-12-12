@@ -568,7 +568,10 @@ void mountTrack2Api(Router router, AppContext ctx, {SessionStore? sessions}) {
       return _fail('create_failed', '$e', status: 500);
     }
 
-    final mem = ensureMember(db, storeId: storeId, phone: phone, name: name, now: _now(), source: 'track2');
+    // 场照注册的会员昵称用 CN（cosName），QQ 只是联系方式，不能当昵称
+    final cn = (f['cosName'] ?? '').trim();
+    final mem = ensureMember(db, storeId: storeId, phone: phone,
+        name: cn.isNotEmpty ? cn : name, now: _now(), source: 'track2');
     return _ok({
       'id': id, 'orderNo': eventOrderNo, 'voucherCode': code,
       'amountCents': totalCents, 'status': 'pending', 'isMutual': mutual,
