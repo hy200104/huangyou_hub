@@ -7,6 +7,7 @@ import Home from './pages/Home'
 import StudioList from './pages/StudioList'
 import StudioBookingPage from './pages/StudioBooking'
 import Member from './pages/Member'
+import MemberLoginPage from './pages/MemberLoginPage'
 import Portrait from './pages/Portrait'
 import EventPage from './pages/Event'
 import MyBookings from './pages/MyBookings'
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/studio" element={<StudioList />} />
         <Route path="/studio/:id" element={<StudioBookingPage />} />
         <Route path="/member" element={<Member />} />
+        <Route path="/member-login" element={<MemberLoginPage />} />
         <Route path="/portrait" element={<Portrait />} />
         <Route path="/event" element={<EventPage />} />
         <Route path="/my-bookings" element={<MyBookings />} />

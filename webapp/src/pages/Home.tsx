@@ -169,7 +169,7 @@ function HomePage() {
                 </div>
               </div>
             </div>
-            <Link to="/member" className="btn btn-ghost btn-sm">
+            <Link to="/member-login" className="btn btn-ghost btn-sm">
               会员登录 <ArrowRight size={14} />
             </Link>
           </div>

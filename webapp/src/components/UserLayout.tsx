@@ -39,7 +39,7 @@ export default function UserLayout() {
           <span className="hide-sm">客服 QQ 3844659171</span>
           <span className="show-sm">客服</span>
         </a>
-        <Link to="/member" className="balance-pill" title="查询会员登录">
+        <Link to="/member-login" className="balance-pill" title="会员登录">
           <Wallet size={14} />
           会员登录
         </Link>

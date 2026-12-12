@@ -4,7 +4,8 @@ import {
   ArrowLeft, CalendarCheck2, CheckCircle2, CreditCard, Info, Wallet,
 } from 'lucide-react'
 import { SLOT_HOURS, SLOT_HOURS_SPAN, slotEndLabel, slotLabel } from '../services/util'
-import { backendBooking, backendStudios } from '../services/backend'
+import { backendBooking, backendStudios, backendMemberAuth } from '../services/backend'
+import { Modal } from '../components/Modal'
 import { addDays, pad, ymd } from '../services/util'
 import type { Studio, StudioBooking as TBooking } from '../types'
 import { Button, Field, Input, Tag, Textarea } from '../components/ui'
@@ -31,6 +32,11 @@ export default function StudioBookingPage() {
   const [payMethod, setPayMethod] = useState<'online' | 'times_card'>('online')
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState<TBooking | null>(null)
+
+  // 取件码弹窗状态（仅在输入注册过的手机号且未登录时弹出）
+  const [showPinModal, setShowPinModal] = useState(false)
+  const [verifyPin, setVerifyPin] = useState('')
+  const [verifyingPin, setVerifyingPin] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -68,17 +74,36 @@ export default function StudioBookingPage() {
     }).catch(() => setTaken([]))
   }, [id, date])
 
-  // 手机号是会员时提示可用次数
+  // 手机号校验与登录状态验证
   useEffect(() => {
     const phone = form.phone
-    if (!/^1[3-9]\d{9}$/.test(phone)) {
+    if (!PHONE_RE.test(phone)) {
       setMember({ isMember: false, timesBalance: 0 })
+      setShowPinModal(false)
       return
     }
-    const t = setTimeout(() => {
-      backendBooking.memberByPhone(phone)
-        .then(setMember)
-        .catch(() => setMember({ isMember: false, timesBalance: 0 }))
+    const t = setTimeout(async () => {
+      try {
+        const res = await backendBooking.memberByPhone(phone)
+        setMember(res)
+        // 手机号已注册
+        if (res.isMember) {
+          // 检查当前浏览器会话是否已登录该账号
+          const me = await backendMemberAuth.me().catch(() => null)
+          if (!me || me.phone !== phone) {
+            // 未登录该账号，弹出取件码校验 Modal
+            setShowPinModal(true)
+          } else {
+            setShowPinModal(false)
+          }
+        } else {
+          // 手机号未注册，不弹出取件码框，直接提示首次预约自动开通
+          setShowPinModal(false)
+        }
+      } catch {
+        setMember({ isMember: false, timesBalance: 0 })
+        setShowPinModal(false)
+      }
     }, 400)
     return () => clearTimeout(t)
   }, [form.phone])
@@ -389,6 +414,51 @@ export default function StudioBookingPage() {
           </div>
         </div>
       </div>
+
+      {/* 验证取件码 Modal：仅在手机号已注册但未登录时弹出 */}
+      {showPinModal && (
+        <Modal
+          open={showPinModal}
+          title="验证取件码"
+          onClose={() => setShowPinModal(false)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setShowPinModal(false)}>取消</Button>
+              <Button
+                disabled={verifyingPin || !verifyPin.trim()}
+                onClick={async () => {
+                  setVerifyingPin(true)
+                  try {
+                    await backendMemberAuth.login(form.phone, verifyPin.trim())
+                    toast.push('身份验证成功，已自动关联你的会员卡！')
+                    setShowPinModal(false)
+                    setVerifyPin('')
+                    const res = await backendBooking.memberByPhone(form.phone).catch(() => ({ isMember: false, timesBalance: 0 }))
+                    setMember(res)
+                  } catch (e) {
+                    toast.push((e as Error).message, 'err')
+                  } finally {
+                    setVerifyingPin(false)
+                  }
+                }}
+              >
+                {verifyingPin ? '正在验证…' : '确认验证'}
+              </Button>
+            </>
+          }
+        >
+          <div className="sub mb16">系统识别到手机号 <b>{form.phone}</b> 已注册会员。请输入 4 位数字取件码完成验证以使用会员权益：</div>
+          <Field label="4 位数字取件码" required>
+            <Input
+              type="password"
+              maxLength={4}
+              value={verifyPin}
+              onChange={setVerifyPin}
+              placeholder="请输入 4 位数字取件码"
+            />
+          </Field>
+        </Modal>
+      )}
     </div>
   )
 }
