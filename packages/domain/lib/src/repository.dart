@@ -72,6 +72,16 @@ abstract interface class StudioRepository {
     String? idempotencyKey,
   });
 
+  /// 确认一笔「待确认」的顾客自助充值单：复用原单，不另插记录。
+  /// 实现必须保证并发/连点下次数只发一次。
+  Future<RechargeDraft> confirmRechargeOrder({
+    required String orderId,
+    required String memberId,
+    required PayChannel channel,
+    required String operatorId,
+    DateTime? now,
+  });
+
   /// 撤销充值：要求该笔产生的次数一次都没用过
   Future<void> revokeRecharge({
     required String rechargeOrderId,

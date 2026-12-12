@@ -208,6 +208,113 @@ class LocalRepository implements StudioRepository {
     );
   }
 
+
+  /// 确认一笔「待确认」的顾客自助充值单。
+  ///
+  /// 与 [recharge] 的关键区别：**复用原单**，不再另插一条 recharge_order，
+  /// 因此充值记录里始终只有顾客自己下的那一单，不会出现两条同额记录。
+  ///
+  /// 并发与连点安全：`UPDATE ... WHERE status='pending'` 的受影响行数就是抢占凭据，
+  /// 只有一个请求能拿到 1，其余拿到 0 直接抛「已处理」。
+  @override
+  Future<RechargeDraft> confirmRechargeOrder({
+    required String orderId,
+    required String memberId,
+    required PayChannel channel,
+    required String operatorId,
+    DateTime? now,
+  }) async {
+    final at = now ?? _clock();
+    late RechargeDraft draft;
+
+    _tx(() {
+      final rows = db.select(
+        'SELECT * FROM recharge_order WHERE id = ? AND store_id = ?',
+        [orderId, storeId],
+      );
+      if (rows.isEmpty) {
+        throw DomainException('order_not_found', '找不到充值单 $orderId');
+      }
+      final o = rows.first;
+      if (o['status'] != 'pending') {
+        throw DomainException('order_already_processed', '该充值单已处理过');
+      }
+
+      final payCents = o['pay_cents'] as int;
+      final times = o['total_times'] as int;
+      draft = RechargeMath.build(
+        memberId: memberId,
+        rechargeOrderId: orderId,
+        plan: RechargePlan(
+          id: (o['plan_id'] as String?) ?? 'adhoc',
+          name: '线上充值',
+          payCents: payCents,
+          times: times,
+        ),
+        createdAt: at,
+      );
+
+      // 原子抢占：只有把 pending 改成 paid 成功的那一次才发次数
+      db.execute(
+        "UPDATE recharge_order SET status='paid', member_id=?, pay_channel=?, paid_at=?, "
+        'confirmed_by=?, operator_id=?, unit_value_cents=?, expiry_date=? '
+        "WHERE id=? AND status='pending'",
+        [memberId, channel.dbValue, fmtDateTime(at), operatorId, operatorId,
+         draft.unitValueCents, fmtDate(draft.expiryDate), orderId],
+      );
+      if (db.updatedRows != 1) {
+        throw DomainException('order_already_processed', '该充值单已处理过');
+      }
+
+      _ensureCard(memberId);
+      // 双保险：同一单不允许存在两个次数批次
+      final granted = db.select(
+        'SELECT COUNT(*) AS c FROM times_batch WHERE recharge_order_id = ?', [orderId],
+      ).first['c'] as int;
+      if (granted > 0) {
+        throw DomainException('already_granted', '这单的次数已经发放过');
+      }
+
+      final batchId = newId();
+      db.execute(
+        'INSERT INTO times_batch (id, member_id, recharge_order_id, total_times, '
+        'remaining_times, unit_value_cents, expiry_date, scope_json, status, created_at) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [batchId, memberId, orderId, draft.times, draft.times,
+         draft.unitValueCents, fmtDate(draft.expiryDate), null, 'active', fmtDateTime(at)],
+      );
+
+      final after = _bumpCard(
+        memberId,
+        delta: draft.times,
+        lifetimeDelta: payCents,
+        at: at,
+      );
+
+      _insertTxn(
+        memberId: memberId,
+        change: draft.times,
+        after: after,
+        valueCents: payCents,
+        bizType: 'recharge',
+        bizId: orderId,
+        batchId: batchId,
+        at: at,
+      );
+
+      _insertPayment(
+        bizType: 'recharge',
+        bizId: orderId,
+        stage: 'prepaid',
+        channel: channel.dbValue,
+        amountCents: payCents,
+        isExternal: true,
+        at: at,
+      );
+    });
+
+    return draft;
+  }
   @override
   Future<void> revokeRecharge({
     required String rechargeOrderId,

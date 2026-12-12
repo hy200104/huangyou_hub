@@ -80,4 +80,94 @@ void main() {
     final m = db.select('SELECT name FROM member WHERE phone=?', ['13800000003']).first;
     expect(m['name'], '雷电将军', reason: '会员昵称应取 CN');
   });
+
+  test('确认到账复用原单：只留一条记录，次数只发一次', () async {
+    db.execute(
+      "INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, expiry_months, "
+      "active, sort_no, created_at) VALUES ('pl1','store-1','大杯',30000,3,12,1,1,'2025-03-01 10:00:00')",
+    );
+    // 顾客自助下单（pending）
+    final create = await post('/api/v1/public/recharge-order',
+        {'planId': 'pl1', 'phone': '13800000009', 'name': '朝阳'});
+    expect(create.statusCode, 200, reason: await create.readAsString());
+    final orderId = db.select("SELECT id FROM recharge_order WHERE phone='13800000009'").first['id'] as String;
+    expect(db.select('SELECT COUNT(*) AS c FROM recharge_order').first['c'], 1);
+
+    // 后台确认到账
+    final r = await post('/api/v1/admin/recharge-orders/$orderId/confirm', {'channel': 'wechat'}, true);
+    final raw = await r.readAsString();
+    expect(r.statusCode, 200, reason: raw);
+
+    expect(db.select('SELECT COUNT(*) AS c FROM recharge_order').first['c'], 1,
+        reason: '确认后仍应只有顾客那一单');
+    expect(db.select("SELECT status FROM recharge_order WHERE id='$orderId'").first['status'], 'paid');
+    expect(db.select('SELECT COUNT(*) AS c FROM times_batch').first['c'], 1);
+    expect(db.select('SELECT COUNT(*) AS c FROM payment_record').first['c'], 1);
+    final mid = db.select("SELECT id FROM member WHERE phone='13800000009'").first['id'] as String;
+    expect(db.select('SELECT times_balance FROM member_card WHERE member_id=?', [mid]).first['times_balance'], 3);
+  });
+
+  test('重复确认到账被拒，且不重复发次数', () async {
+    db.execute(
+      "INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, expiry_months, "
+      "active, sort_no, created_at) VALUES ('pl2','store-1','大杯',30000,3,12,1,1,'2025-03-01 10:00:00')",
+    );
+    await post('/api/v1/public/recharge-order', {'planId': 'pl2', 'phone': '13800000010'});
+    final oid = db.select("SELECT id FROM recharge_order WHERE phone='13800000010'").first['id'] as String;
+    final r1 = await post('/api/v1/admin/recharge-orders/$oid/confirm', {'channel': 'wechat'}, true);
+    expect(r1.statusCode, 200, reason: await r1.readAsString());
+    final r2 = await post('/api/v1/admin/recharge-orders/$oid/confirm', {'channel': 'wechat'}, true);
+    expect(r2.statusCode, 409, reason: '第二次应被拒');
+    expect(db.select('SELECT COUNT(*) AS c FROM times_batch').first['c'], 1);
+    expect(db.select('SELECT COUNT(*) AS c FROM payment_record').first['c'], 1);
+    final mid = db.select("SELECT id FROM member WHERE phone='13800000010'").first['id'] as String;
+    expect(db.select('SELECT times_balance FROM member_card WHERE member_id=?', [mid]).first['times_balance'], 3);
+  });
+
+  test('并发双击确认到账：只发一次次数', () async {
+    db.execute(
+      "INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, expiry_months, "
+      "active, sort_no, created_at) VALUES ('pl3','store-1','大杯',30000,3,12,1,1,'2025-03-01 10:00:00')",
+    );
+    await post('/api/v1/public/recharge-order', {'planId': 'pl3', 'phone': '13800000011'});
+    final oid = db.select("SELECT id FROM recharge_order WHERE phone='13800000011'").first['id'] as String;
+    final rs = await Future.wait([
+      post('/api/v1/admin/recharge-orders/$oid/confirm', {'channel': 'wechat'}, true),
+      post('/api/v1/admin/recharge-orders/$oid/confirm', {'channel': 'wechat'}, true),
+    ]);
+    final codes = rs.map((r) => r.statusCode).toList()..sort();
+    expect(codes, [200, 409], reason: '必须一成一败，不能都成功');
+    expect(db.select('SELECT COUNT(*) AS c FROM times_batch').first['c'], 1);
+    final mid = db.select("SELECT id FROM member WHERE phone='13800000011'").first['id'] as String;
+    expect(db.select('SELECT times_balance FROM member_card WHERE member_id=?', [mid]).first['times_balance'], 3);
+  });
+
+  test('停用会员不能确认到账', () async {
+    db.execute(
+      "INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, expiry_months, "
+      "active, sort_no, created_at) VALUES ('pl4','store-1','大杯',30000,3,12,1,1,'2025-03-01 10:00:00')",
+    );
+    await post('/api/v1/members', {'name': '停用会员', 'phone': '13800000012'}, true);
+    final mid = db.select("SELECT id FROM member WHERE phone='13800000012'").first['id'] as String;
+    // 先下单（此时会员正常），再停用，验证确认环节拦住
+    await post('/api/v1/public/recharge-order', {'planId': 'pl4', 'phone': '13800000012'});
+    db.execute("UPDATE member SET status='frozen' WHERE id='$mid'");
+    final oid = db.select("SELECT id FROM recharge_order WHERE phone='13800000012'").first['id'] as String;
+    final r = await post('/api/v1/admin/recharge-orders/$oid/confirm', {'channel': 'wechat'}, true);
+    expect(r.statusCode, 409);
+    expect(db.select('SELECT COUNT(*) AS c FROM times_batch').first['c'], 0);
+  });
+
+  test('作废的单不能再确认', () async {
+    db.execute(
+      "INSERT INTO recharge_plan (id, store_id, name, pay_cents, total_times, expiry_months, "
+      "active, sort_no, created_at) VALUES ('pl5','store-1','大杯',30000,3,12,1,1,'2025-03-01 10:00:00')",
+    );
+    await post('/api/v1/public/recharge-order', {'planId': 'pl5', 'phone': '13800000013'});
+    final oid = db.select("SELECT id FROM recharge_order WHERE phone='13800000013'").first['id'] as String;
+    await post('/api/v1/admin/recharge-orders/$oid/cancel', {'reason': '顾客没付'}, true);
+    final r = await post('/api/v1/admin/recharge-orders/$oid/confirm', {'channel': 'wechat'}, true);
+    expect(r.statusCode, 409);
+    expect(db.select('SELECT COUNT(*) AS c FROM times_batch').first['c'], 0);
+  });
 }

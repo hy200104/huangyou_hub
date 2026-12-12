@@ -307,10 +307,18 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
         );
         db.execute('COMMIT');
       } catch (e) {
-        db.execute('ROLLBACK');
-        return fail('register_failed', '开通会员失败：$e', status: 500);
+        try { db.execute('ROLLBACK'); } catch (_) {}
+        // 并发确认时另一个请求可能已用同一手机号建好会员（uq_member_phone），复用即可
+        final again = db.select(
+          'SELECT * FROM member WHERE store_id=? AND phone=?', [storeId, phone],
+        );
+        if (again.isEmpty) {
+          return fail('register_failed', '开通会员失败：$e', status: 500);
+        }
+        member = again;
+        pin = again.first['pin_plain'] as String?;
       }
-      member = db.select('SELECT * FROM member WHERE id=?', [mid]);
+      if (member.isEmpty) member = db.select('SELECT * FROM member WHERE id=?', [mid]);
     } else {
       pin = member.first['pin_plain'] as String?;
       if (member.first['status'] != 'normal') {
@@ -319,27 +327,18 @@ void mountMemberRechargeApi(Router router, AppContext ctx, {SessionStore? sessio
     }
     final memberId = member.first['id'] as String;
 
+    // 复用顾客自己下的那一单：不再另插 recharge_order，
+    // 因此「充值记录」里永远只有一条，且次数只发一次（事务内原子抢占）。
     try {
-      await ctx.repoOf(req).recharge(
+      final draft = await ctx.repoOf(req).confirmRechargeOrder(
+            orderId: id,
             memberId: memberId,
-            plan: RechargePlan(
-              id: o['plan_id'] as String? ?? 'adhoc',
-              name: '线上充值',
-              payCents: _int(o['pay_cents']),
-              times: _int(o['total_times']),
-              expiryMonths: 12,
-            ),
             channel: PayChannel.fromDb(channel),
             operatorId: staff,
           );
-      db.execute(
-        "UPDATE recharge_order SET status='paid', member_id=?, pay_channel=?, paid_at=?, "
-        'confirmed_by=?, operator_id=? WHERE id=?',
-        [memberId, channel, nowStr(), staff, staff, id],
-      );
       return ok({
         'id': id, 'orderNo': o['order_no'], 'memberId': memberId,
-        'times': _int(o['total_times']), 'pin': pin,
+        'times': draft.times, 'pin': pin,
       });
     } on DomainException catch (e) {
       return fail(e.code, e.message, status: 409);
