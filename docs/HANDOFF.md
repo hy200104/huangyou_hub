@@ -1,6 +1,6 @@
 # 项目交接（Handoff）
 
-> 更新时间：2026-12-11 ｜ 对应提交：`eea7c03` ｜ 线上：<https://huangyou.win>
+> 更新时间：2026-12-12 ｜ 对应提交：`54a1a61` ｜ 线上：<https://huangyou.win>
 
 这份文档面向"接手这个项目的人或下一个会话"：现在是什么状态、东西在哪、出事怎么办。
 
@@ -13,7 +13,7 @@
 | 项 | 值 |
 |---|---|
 | 服务器 | 腾讯云香港 119.28.143.219（Ubuntu 24.04，2 核 / 2 GB / 40 GB） |
-| 应用 | Docker 容器 `studio-app`，镜像 `studio-app:1.1.0`（176 MB） |
+| 应用 | Docker 容器 `studio-app`，镜像 `studio-app:1.1.1`（176 MB） |
 | 端口 | `127.0.0.1:8080`（只对本机，docker-proxy 转发） |
 | 外网 | `cloudflared.service`（宿主机 systemd）→ Cloudflare 边缘 HTTPS |
 | 数据库 | `/var/lib/studio/studio.db`（约 528 KB，WAL 模式） |
@@ -152,3 +152,16 @@ curl -s localhost:8080/api/v1/health
 |---|---|---|
 | SSH 允许密码登录 | `PasswordAuthentication yes`，单日失败爆破约 1200 次（均未成功） | 店主需要密码登录，**暂不关闭**；如需加固：改 `/etc/ssh/sshd_config.d/` 置 `PasswordAuthentication no` 后 `systemctl reload ssh` |
 | 端口暴露 | 本机仅 22 对公网；预约系统 8080 与 x-ui 相关端口均只监听 127.0.0.1 | 保持 |
+
+## 12. 最近两次修复（2026-12-12，已上线）
+
+| 问题 | 根因 | 修法 |
+|---|---|---|
+| 后台「确认充值」连点两次记两笔、生成两个订单号 | 前端按钮无提交态、接口无幂等、仓储直接插单 | 弹窗打开生成一次 `requestId`；接口透传到仓储；仓储先按 `(store_id, idempotency_key)` 回读，并发时靠唯一索引 `uq_recharge_idem` 兜底，命中即返回同一单 |
+| 场照注册的会员昵称显示成 QQ 号 | 场照下单把 `customerName`（QQ）当会员昵称写入；正片用的是 `customerName`（CN，本来就对） | 场照改用 `cosName`（CN），空则回退；迁移 011 按「当前昵称 == 该手机号场照单里的 QQ」回填历史数据 |
+
+验证证据：
+
+- 后端 324 个测试全过，新增 `test/recharge_idempotency_test.dart`（同 requestId 双击 → 1 单 1 批次 1 次加次数；不同 requestId → 2 单；场照会员昵称 = CN）
+- 线上迁移台账 10 条（010/011 都在），`recharge_order.idempotency_key` 列与 `uq_recharge_idem` 索引已建
+- 历史数据回填结果：`予枫 / 猫条 / 团团猫 / 小芸`（原来是 9397936 / 2637371793 / 1599834226 / 3965079156）
