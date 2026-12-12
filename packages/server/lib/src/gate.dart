@@ -21,16 +21,24 @@ int gatePassHours(Database db) {
 }
 
 /// 通过票据：HMAC(secret, 小时桶)，不落库；换密钥即全部失效
-String gateToken(Database db) {
+String gateTokenForBucket(Database db, int bucket) {
   final secret = (configOf(db, 'turnstile_secret') ?? '').trim();
-  final bucket = DateTime.now().millisecondsSinceEpoch ~/ (gatePassHours(db) * 3600 * 1000);
   final mac = Hmac(sha256, utf8.encode(secret)).convert(utf8.encode('gate:$bucket')).bytes;
   return base64Url.encode(mac).replaceAll('=', '').substring(0, 22);
 }
 
+String gateToken(Database db) {
+  final bucket = DateTime.now().millisecondsSinceEpoch ~/ (gatePassHours(db) * 3600 * 1000);
+  return gateTokenForBucket(db, bucket);
+}
+
 bool gatePassed(Database db, Request req) {
   final c = tokenFromCookies(req.headers['cookie'], name: 'gate_pass');
-  return c != null && c.isNotEmpty && c == gateToken(db);
+  if (c == null || c.isEmpty) return false;
+  final bucket = DateTime.now().millisecondsSinceEpoch ~/ (gatePassHours(db) * 3600 * 1000);
+  if (c == gateTokenForBucket(db, bucket)) return true;
+  if (c == gateTokenForBucket(db, bucket - 1)) return true;
+  return false;
 }
 
 /// 不需要验证的路径：验证页本身、验证接口、健康检查、静态资源

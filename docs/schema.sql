@@ -170,6 +170,7 @@ CREATE TABLE recharge_order (
     revoke_reason    TEXT
 );
 CREATE INDEX idx_recharge_member ON recharge_order(member_id, created_at);
+CREATE UNIQUE INDEX idx_recharge_order_no ON recharge_order(order_no);
 
 -- -------------------------------------------------------------
 -- 4. 预约

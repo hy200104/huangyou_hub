@@ -14,15 +14,16 @@ class RateLimiter {
     final now = DateTime.now();
     final rows = db.select('SELECT * FROM rate_limit WHERE bucket=?', [bucket]);
 
+    // 每次检查时统一清理 1 小时前的过期窗口，避免只更新已有桶时过期数据留存
+    db.execute(
+      'DELETE FROM rate_limit WHERE window_start < ?',
+      [now.subtract(const Duration(hours: 1)).toIso8601String()],
+    );
+
     if (rows.isEmpty) {
       db.execute(
         'INSERT INTO rate_limit (bucket, hits, window_start) VALUES (?,1,?)',
         [bucket, now.toIso8601String()],
-      );
-      // 顺手清掉过期的窗口，避免表无限增长
-      db.execute(
-        'DELETE FROM rate_limit WHERE window_start < ?',
-        [now.subtract(const Duration(hours: 1)).toIso8601String()],
       );
       return null;
     }
