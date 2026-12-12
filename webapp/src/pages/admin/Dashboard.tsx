@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  CalendarCheck, CheckCircle2, TrendingUp, Wallet,
-} from 'lucide-react'
 import { backendDashboard, backendTodos } from '../../services/backend'
 import Todos from './Todos'
 import DayClose from './DayClose'
@@ -11,11 +8,6 @@ import { Card, Skeleton, StatusTag, Tag } from '../../components/ui'
 import type { RechargeRecord } from '../../types'
 
 interface Overview {
-  todayCount: number
-  pending: number
-  monthIncome: number
-  monthRecharge: number
-  rate: number
   bookingTrend: { label: string; value: number }[]
   rechargeTrend: { label: string; value: number }[]
   recentBookings: {
@@ -45,11 +37,6 @@ export default function Dashboard() {
                 : st === 'cancelled' ? 'cancelled'
                   : 'pending'
       setData({
-        todayCount: o.todayBookings,
-        pending: o.pending,
-        monthIncome: o.monthRevenueCents / 100,
-        monthRecharge: o.monthCashCents / 100,
-        rate: 0,
         bookingTrend: o.trend.map((t) => ({ label: t.date.slice(5), value: t.bookings })),
         rechargeTrend: o.trend.map((t) => ({ label: t.date.slice(5), value: t.cashCents / 100 })),
         recentBookings: o.recentBookings.map((b) => ({
@@ -64,36 +51,21 @@ export default function Dashboard() {
   if (!data) {
     return (
       <div className="col" style={{ gap: 16 }}>
-        <div className="grid-4">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} h={92} r={16} />)}
-        </div>
+        <Skeleton h={320} r={16} />
         <Skeleton h={260} r={16} />
       </div>
     )
   }
 
-  const stats = [
-    { k: '今日预约数', v: data.todayCount, d: '含影棚 / 正片 / 场照', icon: CalendarCheck, tone: '#E0B060' },
-    { k: '待确认', v: data.pending, d: '需要尽快跟进', icon: CheckCircle2, tone: '#FF6B5B' },
-    { k: '本月收入', v: `¥${data.monthIncome.toLocaleString()}`, d: '预约订单合计', icon: TrendingUp, tone: '#3FCF8E' },
-    { k: '本月充值', v: `¥${data.monthRecharge.toLocaleString()}`, d: `完成率 ${data.rate}%`, icon: Wallet, tone: '#5B9BFF' },
-  ]
-
   return (
     <div className="col" style={{ gap: 16 }}>
-      <div className="grid-4">
-        {stats.map((s) => (
-          <div className="stat" key={s.k}>
-            <div className="k">
-              <s.icon size={14} style={{ color: s.tone }} />
-              {s.k}
-            </div>
-            <div className="v" style={{ color: s.tone }}>{s.v}</div>
-            <div className="d">{s.d}</div>
-          </div>
-        ))}
+      {/* 每日对账：默认直接展开 */}
+      <div className="card card-pad mb16">
+        <div className="h3 mb12" style={{ fontSize: 16, fontWeight: 600 }}>每日对账看板</div>
+        <DayClose embedded />
       </div>
 
+      {/* 待办事项 */}
       <div className="card card-pad mb16">
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div className="h3" style={{ margin: 0 }}>
@@ -109,16 +81,11 @@ export default function Dashboard() {
         <div className="mt12"><Todos embedded /></div>
       </div>
 
-      <details className="card card-pad mb16">
-        <summary style={{ cursor: 'pointer', fontSize: 15, fontWeight: 600 }}>日结对账</summary>
-        <div className="mt12"><DayClose embedded /></div>
-      </details>
-
       <Card>
         <div className="card-head">
           <div className="h3 mb0">趋势</div>
           <div className="seg">
-            <button className={tab === 'booking' ? 'on' : ''} onClick={() => setTab('booking')}>近 7 天预约</button>
+            <button className={tab === 'booking' ? 'on' : ''} onClick={() => setTab('booking')}>近 7 天影棚预约(按预约日期)</button>
             <button className={tab === 'recharge' ? 'on' : ''} onClick={() => setTab('recharge')}>近 7 天充值</button>
           </div>
         </div>
@@ -131,7 +98,7 @@ export default function Dashboard() {
         </div>
       </Card>
 
-      <div className="form-2col" >
+      <div className="form-2col">
         <Card>
           <div className="card-head">
             <div className="h3 mb0">最新预约</div>

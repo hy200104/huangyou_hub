@@ -206,6 +206,147 @@ void mountCouponApi(Router router, AppContext ctx, {SessionStore? sessions}) {
     }).toList());
   });
 
+
+  // 5. 匿名/公开兑换校验接口 (需验证手机号 + 4 位取件码)
+  router.post('/api/v1/coupons/redeem-by-pin', (Request req) async {
+    final f = await readForm(req);
+    final phone = (f['phone'] ?? '').trim();
+    final pin = (f['pin'] ?? '').trim();
+    final rawCode = (f['code'] ?? '').trim().toUpperCase().replaceAll(' ', '');
+
+    if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
+      return _fail('bad_phone', '请输入正确的手机号');
+    }
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
+      return _fail('bad_pin', '取件码是 4 位数字');
+    }
+    if (rawCode.isEmpty) {
+      return _fail('bad_code', '请输入兑换码');
+    }
+
+    // 校验会员身份与取件码
+    final memberRows = db.select('SELECT * FROM member WHERE store_id=? AND phone=?', [ctx.storeId, phone]);
+    if (memberRows.isEmpty) {
+      return _fail('login_failed', '手机号或取件码不正确', status: 401);
+    }
+    final m = memberRows.first;
+    if (m['status'] == 'closed' || m['status'] == 'frozen') {
+      return _fail('disabled', '该会员卡已停用，请联系门店', status: 403);
+    }
+    final pinHash = m['pin_hash'] as String?;
+    if (pinHash == null || pinHash.isEmpty) {
+      return _fail('no_pin', '该账号未设置取件码，请先到店设置', status: 409);
+    }
+
+    final lockedUntil = m['pin_locked_until'] as String?;
+    if (lockedUntil != null && lockedUntil.compareTo(_now()) > 0) {
+      return _fail('locked', '密码错误次数过多，请稍后再试', status: 429);
+    }
+
+    if (!verifyPassword(pin, pinHash)) {
+      final failed = ((m['pin_failed'] as int?) ?? 0) + 1;
+      if (failed >= 5) {
+        db.execute(
+          'UPDATE member SET pin_failed=0, pin_locked_until=? WHERE id=?',
+          [DateTime.now().add(const Duration(minutes: 30)).toIso8601String().replaceFirst('T', ' ').substring(0, 19), m['id']],
+        );
+        return _fail('locked', '密码错误次数过多，请 30 分钟后再试', status: 429);
+      }
+      db.execute('UPDATE member SET pin_failed=? WHERE id=?', [failed, m['id']]);
+      return _fail('login_failed', '手机号或取件码不正确', status: 401);
+    }
+
+    db.execute('UPDATE member SET pin_failed=0, pin_locked_until=NULL WHERE id=?', [m['id']]);
+    final memberId = m['id'] as String;
+
+    // 限流防刷
+    final wait = limiter.check('coupon_redeem_$memberId', maxHits: 10, window: const Duration(minutes: 1));
+    if (wait != null) {
+      return _fail('rate_limit', '兑换过于频繁，请等待 $wait 秒后再试', status: 429);
+    }
+
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final codeRows = db.select(
+        'SELECT c.*, t.rights_json, t.valid_days, t.expiry_at, t.kind, t.name AS template_name '
+        'FROM coupon_code c JOIN coupon_template t ON t.id=c.template_id '
+        'WHERE c.code=?',
+        [rawCode],
+      );
+
+      if (codeRows.isEmpty) {
+        db.execute('ROLLBACK');
+        return _fail('invalid_code', '兑换码不存在或输入有误');
+      }
+
+      final c = codeRows.first;
+      if (c['status'] != 'active') {
+        db.execute('ROLLBACK');
+        return _fail('code_used', '该兑换码已使用或已失效');
+      }
+
+      final templateExpiry = c['expiry_at'] as String?;
+      if (templateExpiry != null && templateExpiry.isNotEmpty && templateExpiry.compareTo(_now()) < 0) {
+        db.execute('UPDATE coupon_code SET status="expired" WHERE id=?', [c['id']]);
+        db.execute('COMMIT');
+        return _fail('code_expired', '该兑换码活动已过期');
+      }
+
+      final validDays = (c['valid_days'] as int?) ?? 365;
+      final expiryDate = DateTime.now().add(Duration(days: validDays)).toIso8601String().substring(0, 10);
+      final rights = jsonDecode(c['rights_json'] as String) as Map<String, dynamic>;
+      final totalTimes = int.tryParse('${rights['times']}') ?? 1;
+
+      // 生成批次并绑定到该会员
+      final batchId = 'tb_${DateTime.now().microsecondsSinceEpoch}';
+      db.execute(
+        'INSERT INTO times_batch (id, member_id, recharge_order_id, total_times, remaining_times, held_times, unit_value_cents, expiry_date, scope_json, status, created_at) '
+        'VALUES (?, ?, NULL, ?, ?, 0, 0, ?, ?, "active", ?)',
+        [batchId, memberId, totalTimes, totalTimes, expiryDate, c['rights_json'], _now()],
+      );
+
+      // 写次卡流水
+      final cardTxnId = 'ctxn_${DateTime.now().microsecondsSinceEpoch}';
+      final currentMemberTimes = (m['remaining_times'] as int?) ?? 0;
+      final newTimes = currentMemberTimes + totalTimes;
+      db.execute(
+        'INSERT INTO card_txn (id, member_id, change_times, times_after, value_cents, biz_type, biz_id, batch_id, note, created_at) '
+        'VALUES (?, ?, ?, ?, 0, "recharge", ?, ?, ?, ?)',
+        [cardTxnId, memberId, totalTimes, newTimes, c['id'], batchId, '兑换码兑换: ${c['template_name']}', _now()],
+      );
+
+      // 更新会员主表剩余次数
+      db.execute(
+        'UPDATE member SET remaining_times = remaining_times + ? WHERE id=?',
+        [totalTimes, memberId],
+      );
+
+      // 更新兑换码状态
+      db.execute(
+        'UPDATE coupon_code SET status="redeemed", member_id=?, batch_id=?, redeemed_at=? WHERE id=?',
+        [memberId, batchId, _now(), c['id']],
+      );
+
+      // 更新模版兑换量
+      db.execute(
+        'UPDATE coupon_template SET redeemed_count = redeemed_count + 1 WHERE id=?',
+        [c['template_id']],
+      );
+
+      db.execute('COMMIT');
+
+      return _ok({
+        'templateName': c['template_name'],
+        'timesAdded': totalTimes,
+        'expiryDate': expiryDate,
+        'scope': rights,
+      });
+    } catch (e) {
+      db.execute('ROLLBACK');
+      return _fail('redeem_error', '兑换失败: $e');
+    }
+  });
+
   // ==================== 用户端：兑换码安全兑换 ====================
 
   router.post('/api/v1/member/coupons/redeem', (Request req) async {

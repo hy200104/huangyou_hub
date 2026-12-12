@@ -18,7 +18,7 @@ export default function Privacy() {
         <FileText size={22} color="#E0B060" /> 隐私政策与免责条款
       </h1>
       <p className="sub mb16">
-        版本 v1.2.0　·　生效日期：2026 年 12 月 13 日　·　适用域名：huangyou.win
+        版本 v1.2.1　·　生效日期：2026 年 12 月 13 日　·　适用域名：huangyou.win
       </p>
 
       <div className="card card-pad mb16">

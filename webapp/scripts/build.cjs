@@ -28,7 +28,7 @@ const config = {
     'import.meta.env.VITE_BACKEND': '"1"',
     'import.meta.env.VITE_API_BASE': '""',
     'import.meta.env.VITE_BASE': '"/"',
-    __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(5, 16).replace('T', ' ')),
+    __BUILD_ID__: '"v1.2.1"',
   },
   logLevel: 'warning',
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { backendConfig, backendPromotions, type BackendPromotion } from '../services/backend'
 import HumanGate from '../components/HumanGate'
-import { Aperture, ArrowRight, Camera, CalendarClock, MapPin, Megaphone, Navigation, Phone, Sparkles, Wallet } from 'lucide-react'
+import { Aperture, ArrowRight, Camera, CalendarClock, MapPin, Megaphone, Navigation, Phone, Sparkles, Ticket, Wallet } from 'lucide-react'
 
 const MODULES = [
   {
@@ -20,6 +20,10 @@ const MODULES = [
   {
     to: '/event', icon: CalendarClock, title: '场照预约',
     tone: '#3FCF8E',
+  },
+  {
+    to: '/redeem', icon: Ticket, title: '兑换码兑换',
+    tone: '#E0B060',
   },
 ]
 
@@ -166,7 +170,7 @@ function HomePage() {
               </div>
             </div>
             <Link to="/member" className="btn btn-ghost btn-sm">
-              查看会员登录 <ArrowRight size={14} />
+              会员登录 <ArrowRight size={14} />
             </Link>
           </div>
         ) : (

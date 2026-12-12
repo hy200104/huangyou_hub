@@ -47,6 +47,65 @@ void mountMemberAuthApi(Router router, AppContext ctx, {SessionStore? sessions})
     return rows.isEmpty ? null : rows.first;
   }
 
+
+  // ---------------- 会员自助注册 ----------------
+  router.post('/api/v1/member/register', (Request req) async {
+    final f = await readForm(req);
+    final phone = (f['phone'] ?? '').trim();
+    final name = (f['name'] ?? '').trim();
+    final pin = (f['pin'] ?? '').trim();
+
+    if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
+      return _fail('bad_phone', '请输入正确的 11 位手机号');
+    }
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
+      return _fail('bad_pin', '取件码须为 4 位数字');
+    }
+
+    final exists = db.select('SELECT id FROM member WHERE store_id=? AND phone=?', [ctx.storeId, phone]);
+    if (exists.isNotEmpty) {
+      return _fail('phone_exists', '该手机号已注册，请直接登录');
+    }
+
+    final id = 'mb_${DateTime.now().microsecondsSinceEpoch}';
+    final memberName = name.isEmpty ? '顾客${phone.substring(7)}' : name;
+    final pinHash = hashPassword(pin);
+    final ts = _ts();
+
+    db.execute(
+      'INSERT INTO member (id, store_id, phone, name, pin_hash, status, created_at, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, "active", ?, ?)',
+      [id, ctx.storeId, phone, memberName, pinHash, ts, ts],
+    );
+
+    // 自动登录生成会话
+    final token = base64Url
+        .encode(List<int>.generate(32, (_) => Random.secure().nextInt(256)))
+        .replaceAll('=', '');
+    final now = DateTime.now();
+    db.execute(
+      'INSERT INTO member_session (token, member_id, ip, created_at, expires_at) VALUES (?,?,?,?,?)',
+      [
+        token,
+        id,
+        req.headers['x-forwarded-for'] ?? 'member',
+        now.toIso8601String().replaceFirst('T', ' ').substring(0, 19),
+        now.add(const Duration(days: 30)).toIso8601String().replaceFirst('T', ' ').substring(0, 19),
+      ],
+    );
+
+    return Response.ok(
+      jsonEncode({'ok': true, 'data': {'id': id, 'name': memberName, 'pin': pin}}),
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'set-cookie': buildSetCookie(token,
+            name: _cookieName,
+            ttl: const Duration(days: 30),
+            secure: (configOf(db, 'cookie_secure') ?? '0') == '1'),
+      },
+    );
+  });
+
   // ---------------- 会员登录 ----------------
   router.post('/api/v1/member/login', (Request req) async {
     final f = await readForm(req);

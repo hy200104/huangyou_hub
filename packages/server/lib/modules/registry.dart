@@ -103,7 +103,7 @@ final List<ModuleDef> appModules = [
       '/api/v1/gate',                   // 进站人机验证：查状态、提交 token
       '/api/v1/pay',                    // 扫码支付：出码、回调、扫码页
       '/api/v1/health', '/api/v1/login', '/api/v1/logout',
-      '/api/v1/member/login', '/api/v1/member/logout',
+      '/api/v1/member/login', '/api/v1/member/logout', '/api/v1/member/register',
       '/api/v1/member/me', '/api/v1/member/bookings',
       '/api/v1/public/config', '/api/v1/public/studios',
       '/api/v1/public/recharge', '/api/v1/public/recharge-order',
@@ -115,6 +115,7 @@ final List<ModuleDef> appModules = [
       '/api/v1/track2/photo-orders', '/api/v1/track2/photo-orders/',
       '/api/v1/track2/event-orders', '/api/v1/track2/event-orders/',
       '/api/v1/orders/lookup',
+      '/api/v1/coupons/redeem-by-pin',
       '/api/v1/intake', '/intake', '/qr.svg',
       '/uploads',
     },

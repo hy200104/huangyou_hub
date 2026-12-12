@@ -7,6 +7,7 @@ const NAV = [
   { to: '/portrait', label: '正片预约' },
   { to: '/event', label: '场照预约' },
   { to: '/my-bookings', label: '我的预约/订单' },
+  { to: '/redeem', label: '兑换码兑换' },
 ]
 
 export default function UserLayout() {

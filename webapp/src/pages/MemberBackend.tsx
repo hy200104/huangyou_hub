@@ -376,7 +376,7 @@ export default function MemberBackend() {
           <div className="sub">充值金额全额换算成次数，有效期 12 个月，到店核销。</div>
         </div>
         <Button size="sm" variant="ghost" onClick={() => setShowGate(true)}>
-          <KeyRound size={14} /> 查询我的卡
+          <KeyRound size={14} /> 会员登录
         </Button>
       </div>
 

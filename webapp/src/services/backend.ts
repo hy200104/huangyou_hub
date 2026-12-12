@@ -129,6 +129,11 @@ export const backendMemberAuth = {
     try { localStorage.setItem(MEMBER_MARK, '1') } catch { /* ignore */ }
     return r
   },
+  async register(phone: string, pin: string, name?: string) {
+    const r = await post<{ id: string; name: string; pin: string }>('/api/v1/member/register', { phone, pin, name })
+    try { localStorage.setItem(MEMBER_MARK, '1') } catch { /* ignore */ }
+    return r
+  },
   async logout() {
     try { localStorage.removeItem(MEMBER_MARK) } catch { /* ignore */ }
     return post<boolean>('/api/v1/member/logout', {})
@@ -171,6 +176,9 @@ export interface CouponCodeItem {
 }
 
 export const backendCoupons = {
+  redeemByPin: (phone: string, pin: string, code: string) => post<{
+    templateName: string; timesAdded: number; expiryDate: string; scope: Record<string, unknown>
+  }>('/api/v1/coupons/redeem-by-pin', { phone, pin, code }),
   templates: () => call<CouponTemplate[]>('/api/v1/admin/coupons/templates'),
   createTemplate: (f: { name: string; description?: string; kind: string; rightsJson: string; validDays?: number; expiryAt?: string }) =>
     post<{ id: string; name: string }>('/api/v1/admin/coupons/templates', f),

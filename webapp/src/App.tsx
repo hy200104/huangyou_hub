@@ -12,6 +12,7 @@ import EventPage from './pages/Event'
 import MyBookings from './pages/MyBookings'
 
 const AdminLogin = lazy(() => import('./pages/admin/Login'))
+const RedeemCouponPage = lazy(() => import('./pages/RedeemCouponPage'))
 const Privacy = lazy(() => import('./pages/Privacy'))
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'))
 const AdminTodos = lazy(() => import('./pages/admin/Todos'))
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="/portrait" element={<Portrait />} />
         <Route path="/event" element={<EventPage />} />
         <Route path="/my-bookings" element={<MyBookings />} />
+        <Route path="/redeem" element={<RedeemCouponPage />} />
         <Route path="/lookup" element={<Navigate to="/my-bookings" replace />} />
         <Route path="/privacy" element={<Privacy />} />
       </Route>

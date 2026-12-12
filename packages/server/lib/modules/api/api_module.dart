@@ -253,8 +253,9 @@ void mountApiModule(Router router, AppContext ctx, {SessionStore? sessions}) {
         final trend = <Map<String, Object>>[];
         for (var i = 6; i >= 0; i--) {
           final day = today.subtract(Duration(days: i)).toIso8601String().substring(0, 10);
+          // 趋势：对应显示影棚预约开始日期(start_at)，且排除已被取消的单据（正片/场照本身属于 track2 不在 booking 表中）
           final cnt = _int(db.select(
-            "SELECT COUNT(*) AS c FROM booking WHERE status!='cancelled' AND substr(created_at,1,10)=?", [day],
+            "SELECT COUNT(*) AS c FROM booking WHERE status!='cancelled' AND substr(start_at,1,10)=?", [day],
           ).first['c']);
           final cash = _int(db.select(
             'SELECT COALESCE(SUM(amount_cents),0) AS s FROM payment_record '
