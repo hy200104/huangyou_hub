@@ -31,6 +31,8 @@ interface PayResult {
 export default function MemberBackend() {
   const toast = useToast()
   const [logged, setLogged] = useState(backendMemberAuth.isMarked())
+  const [couponCode, setCouponCode] = useState('')
+  const [redeeming, setRedeeming] = useState(false)
   const [me, setMe] = useState<BackendMemberMe | null>(null)
   const [plans, setPlans] = useState<BackendPlan[] | null>(null)
   const [showGate, setShowGate] = useState(false)
@@ -275,6 +277,37 @@ export default function MemberBackend() {
         </div>
 
         <div className="card card-pad mt24">
+          <div className="h3 row" style={{ gap: 8 }}><Ticket size={16} className="gold" /> 兑换码兑换</div>
+          <div className="row" style={{ gap: 10 }}>
+            <div style={{ flex: 1 }}>
+              <Input
+                value={couponCode}
+                onChange={setCouponCode}
+                placeholder="请输入兑换码 (如 C8K2-M9X4-P7Q1)"
+              />
+            </div>
+            <Button
+              disabled={redeeming || !couponCode.trim()}
+              onClick={async () => {
+                setRedeeming(true)
+                try {
+                  const res = await backendMemberAuth.redeemCoupon(couponCode.trim())
+                  toast.push(`兑换成功：${res.templateName}，增加 ${res.timesAdded} 次`)
+                  setCouponCode('')
+                  loadMe()
+                } catch (e) {
+                  toast.push((e as Error).message, 'err')
+                } finally {
+                  setRedeeming(false)
+                }
+              }}
+            >
+              {redeeming ? '兑换中…' : '立即兑换'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="card card-pad mt16">
           <div className="h3 row" style={{ gap: 8 }}><Ticket size={16} className="gold" /> 我的次数</div>
           {me.batches.length === 0 ? <Empty text="暂无可用次数" /> : (
             <table className="tbl">

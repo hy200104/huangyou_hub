@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Aperture, CalendarClock, History, ImageIcon, LayoutDashboard, LogOut,
-  Megaphone, Menu, Settings, Users, Wallet,
+  Megaphone, Menu, Settings, Ticket, Users, Wallet,
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { backendAuth, backendTodos } from '../services/backend'
@@ -13,6 +13,7 @@ const ITEMS = [
   { to: '/admin/studio', label: '影棚预约后台管理', icon: Aperture },
   { to: '/admin/photo-event', label: '正片/场照后台管理', icon: CalendarClock },
   { to: '/admin/promotion', label: '充值活动', icon: Megaphone },
+  { to: '/admin/coupons', label: '兑换码管理', icon: Ticket },
   { to: '/admin/user', label: '用户管理', icon: Users },
   { to: '/admin/settings', label: '系统设置', icon: Settings },
   { to: '/admin/audit', label: '操作日志', icon: History },

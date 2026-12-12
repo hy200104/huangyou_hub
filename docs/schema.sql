@@ -172,6 +172,37 @@ CREATE TABLE recharge_order (
 CREATE INDEX idx_recharge_member ON recharge_order(member_id, created_at);
 CREATE UNIQUE INDEX idx_recharge_order_no ON recharge_order(order_no);
 
+-- 兑换码模板表
+CREATE TABLE coupon_template (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    description       TEXT,
+    kind              TEXT NOT NULL CHECK (kind IN ('studio', 'event', 'photo', 'universal')),
+    rights_json       TEXT NOT NULL,
+    valid_days        INTEGER NOT NULL DEFAULT 365,
+    expiry_at         TEXT,
+    total_quantity    INTEGER NOT NULL DEFAULT 0,
+    redeemed_count    INTEGER NOT NULL DEFAULT 0,
+    created_at        TEXT NOT NULL
+);
+
+-- 兑换码表
+CREATE TABLE coupon_code (
+    id                TEXT PRIMARY KEY,
+    code              TEXT NOT NULL UNIQUE,
+    template_id       TEXT NOT NULL REFERENCES coupon_template(id),
+    status            TEXT NOT NULL DEFAULT 'active'
+                      CHECK (status IN ('active', 'redeemed', 'expired', 'disabled')),
+    member_id         TEXT REFERENCES member(id),
+    batch_id          TEXT REFERENCES times_batch(id),
+    redeemed_at       TEXT,
+    created_at        TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX uq_coupon_code ON coupon_code(code);
+CREATE INDEX idx_coupon_template ON coupon_code(template_id);
+CREATE INDEX idx_coupon_member ON coupon_code(member_id);
+
 -- -------------------------------------------------------------
 -- 4. 预约
 -- -------------------------------------------------------------

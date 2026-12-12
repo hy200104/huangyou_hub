@@ -16,6 +16,7 @@ import 'api/upload.dart';
 import 'api/promotion.dart';
 import 'api/human_gate.dart';
 import 'api/todos.dart';
+import 'api/coupon_api.dart';
 import 'api/track2.dart';
 import 'intake/intake_module.dart';
 
@@ -93,6 +94,7 @@ final List<ModuleDef> appModules = [
       mountOpsApi(router, ctx);
       mountTodoApi(router, ctx);
       mountHumanGateApi(router, ctx);
+      mountCouponApi(router, ctx);
     },
     publicPaths: const {
       // 只放「真的需要匿名访问」的接口。

@@ -2,7 +2,7 @@
 
 单店摄影工作室的在线预约、会员次卡与双轨记账系统：Dart 后端 + React 前端，一个进程、一个 SQLite 文件，浏览器即可使用。
 
-**版本**：v1.1.3 ｜ **线上地址**：<https://huangyou.win> ｜ **许可证**：[MIT](LICENSE)
+**版本**：v1.2.0 ｜ **线上地址**：<https://huangyou.win> ｜ **许可证**：[MIT](LICENSE)
 
 ## 项目简介
 

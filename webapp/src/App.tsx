@@ -23,6 +23,7 @@ const Settings = lazy(() => import('./pages/admin/Settings'))
 const PromotionAdmin = lazy(() => import('./pages/admin/PromotionAdmin'))
 const DayClose = lazy(() => import('./pages/admin/DayClose'))
 const Audit = lazy(() => import('./pages/admin/Audit'))
+const CouponAdmin = lazy(() => import('./pages/admin/CouponAdmin'))
 export default function App() {
   return (
     <Suspense fallback={<div className="page"><div className="sk" style={{ height: 260 }} /></div>}>
@@ -49,6 +50,7 @@ export default function App() {
         <Route path="photo-event" element={<PhotoEventAdmin />} />
         <Route path="member" element={<MemberAdmin />} />
         <Route path="promotion" element={<PromotionAdmin />} />
+        <Route path="coupons" element={<CouponAdmin />} />
         <Route path="dayclose" element={<DayClose />} />
         <Route path="audit" element={<Audit />} />
         <Route path="user" element={<UserAdmin />} />

@@ -156,6 +156,28 @@ export const backendMemberAuth = {
   clearMark() {
     try { localStorage.removeItem(MEMBER_MARK) } catch { /* ignore */ }
   },
+  redeemCoupon: (code: string) => post<{
+    templateName: string; timesAdded: number; expiryDate: string; scope: Record<string, unknown>
+  }>('/api/v1/member/coupons/redeem', { code }),
+}
+
+export interface CouponTemplate {
+  id: string; name: string; description: string; kind: string; rightsJson: string
+  validDays: number; expiryAt?: string; totalQuantity: number; redeemedCount: number; createdAt: string
+}
+export interface CouponCodeItem {
+  id: string; code: string; templateId: string; templateName: string; status: string
+  memberId?: string; memberPhone?: string; batchId?: string; redeemedAt?: string; createdAt: string
+}
+
+export const backendCoupons = {
+  templates: () => call<CouponTemplate[]>('/api/v1/admin/coupons/templates'),
+  createTemplate: (f: { name: string; description?: string; kind: string; rightsJson: string; validDays?: number; expiryAt?: string }) =>
+    post<{ id: string; name: string }>('/api/v1/admin/coupons/templates', f),
+  generateCodes: (templateId: string, count: number) =>
+    post<{ count: number; codes: string[] }>('/api/v1/admin/coupons/generate', { templateId, count }),
+  codes: (templateId?: string, status?: string) =>
+    call<CouponCodeItem[]>('/api/v1/admin/coupons/codes?templateId=' + (templateId || '') + '&status=' + (status || '')),
 }
 
 // ---------------- 看板 ----------------

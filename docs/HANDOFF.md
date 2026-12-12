@@ -1,6 +1,6 @@
 # 项目交接（Handoff）
 
-> 更新时间：2026-12-12 ｜ 对应提交：`54a1a61` ｜ 线上：<https://huangyou.win>
+> 更新时间：2026-12-13 ｜ 对应版本：`v1.2.0` ｜ 线上：<https://huangyou.win>
 
 这份文档面向"接手这个项目的人或下一个会话"：现在是什么状态、东西在哪、出事怎么办。
 
@@ -13,7 +13,7 @@
 | 项 | 值 |
 |---|---|
 | 服务器 | 腾讯云香港 119.28.143.219（Ubuntu 24.04，2 核 / 2 GB / 40 GB） |
-| 应用 | Docker 容器 `studio-app`，镜像 `studio-app:1.1.1`（176 MB） |
+| 应用 | Docker 容器 `studio-app`，镜像 `studio-app:1.2.0` |
 | 端口 | `127.0.0.1:8080`（只对本机，docker-proxy 转发） |
 | 外网 | `cloudflared.service`（宿主机 systemd）→ Cloudflare 边缘 HTTPS |
 | 数据库 | `/var/lib/studio/studio.db`（约 528 KB，WAL 模式） |

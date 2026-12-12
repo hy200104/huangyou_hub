@@ -17,6 +17,32 @@ import { useSelection } from '../../components/useSelection'
 import { BatchBar } from '../../components/BatchBar'
 import { csvDownload } from '../../services/util'
 
+/** 操作按钮：字体颜色统一，依靠背景与边框色区分类别 */
+function OpBtn({ tone, label, onClick }: {
+  tone: 'detail' | 'ok' | 'danger'
+  label: string
+  onClick: () => void | Promise<void>
+}) {
+  const bg = tone === 'detail'
+    ? 'rgba(91,155,255,.16)'
+    : tone === 'ok' ? 'rgba(63,207,142,.16)' : 'rgba(255,107,91,.16)'
+  const bd = tone === 'detail'
+    ? 'rgba(91,155,255,.45)'
+    : tone === 'ok' ? 'rgba(63,207,142,.45)' : 'rgba(255,107,91,.45)'
+  return (
+    <button
+      type="button"
+      onClick={() => { void onClick() }}
+      style={{
+        padding: '5px 11px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.4,
+        background: bg, border: '1px solid ' + bd,
+        color: 'var(--text)', cursor: 'pointer', whiteSpace: 'nowrap',
+      }}>
+      {label}
+    </button>
+  )
+}
+
 const STATUS_OPTIONS = [
   { value: '', label: '全部状态' },
   { value: 'pending', label: '待确认' },
@@ -231,25 +257,24 @@ export default function StudioAdmin() {
     {
       key: 'op', title: '操作', render: (r) => (
         <div className="actions">
-          <Button size="xs" variant="ghost" onClick={() => setDetail(r)}>
-            详情
-          </Button>
-          {r.status !== 'cancelled' && r.status !== 'completed' && (
-            <Button size="xs" onClick={() => openSettle(r.id)}>核销</Button>
+          <OpBtn tone="detail" label="详情" onClick={() => setDetail(r)} />
+          {r.status === 'pending' && (
+            <>
+              <OpBtn tone="ok" label="确认" onClick={() => changeStatus(r, 'confirmed')} />
+              <OpBtn tone="danger" label="取消" onClick={async () => {
+                if (!window.confirm('确认取消这单？')) return
+                await changeStatus(r, 'cancelled')
+              }} />
+            </>
           )}
-          {r.status === 'pending' && <Button size="xs" onClick={() => changeStatus(r, 'confirmed')}>确认</Button>}
-          {r.status === 'confirmed' && <Button size="xs" onClick={() => openSettle(r.id)}>完成</Button>}
-          {r.status !== 'cancelled' && r.status !== 'completed' && (
-            <Button size="xs" variant="danger" onClick={() => changeStatus(r, 'cancelled')}>取消</Button>
-          )}
-          {(r.depositPaid ?? 0) > 0 && r.status !== 'cancelled' && (
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => { setRefundTarget(r); setRefundDecision('refund'); setRefundReason('') }}
-            >
-              退定金
-            </Button>
+          {r.status === 'confirmed' && (
+            <>
+              <OpBtn tone="ok" label="完成" onClick={() => openSettle(r.id)} />
+              <OpBtn tone="danger" label="取消" onClick={async () => {
+                if (!window.confirm('确认取消这单？')) return
+                await changeStatus(r, 'cancelled')
+              }} />
+            </>
           )}
         </div>
       ),
